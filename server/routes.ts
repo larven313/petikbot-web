@@ -2450,51 +2450,178 @@ export function createApiRouter() {
   });
 
   /* ── 10. IMPORT CSV (spreadsheet-to-json & csv-to-jadwal) ── */
-  function parseCsvRows(rawText: string): { headers: string[]; rows: Record<string, string>[] } {
+  function parseCsvRows(rawText: string): {
+    headers: string[];
+    rows: Record<string, string>[];
+    metadata?: { matkul?: string; dosen?: string; jumlahPertemuan?: number };
+  } {
     const clean = String(rawText || "").replace(/^\uFEFF/, "").trim();
     if (!clean) return { headers: [], rows: [] };
-    const lines = clean.split(/\r?\n/).filter((l) => l.trim().length > 0);
-    if (!lines.length) return { headers: [], rows: [] };
 
-    const firstLine = lines[0];
-    const commaCount = (firstLine.match(/,/g) || []).length;
-    const semiCount = (firstLine.match(/;/g) || []).length;
-    const delim = semiCount > commaCount ? ";" : ",";
+    const normCell = (v: string) =>
+      String(v || "")
+        .replace(/\r?\n/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
 
-    const parseLine = (line: string): string[] => {
-      const out: string[] = [];
-      let cur = "";
-      let inQuotes = false;
-      for (let i = 0; i < line.length; i++) {
-        const ch = line[i];
-        if (ch === '"') {
-          if (inQuotes && line[i + 1] === '"') {
-            cur += '"';
-            i++;
-          } else {
-            inQuotes = !inQuotes;
-          }
-        } else if (ch === delim && !inQuotes) {
-          out.push(cur.trim());
-          cur = "";
-        } else {
-          cur += ch;
+    // Detect delimiter outside quotes
+    let inQ = false;
+    let commaCount = 0;
+    let semiCount = 0;
+    let lineHits = 0;
+    for (let i = 0; i < clean.length; i++) {
+      const ch = clean[i];
+      if (ch === '"') {
+        if (inQ && clean[i + 1] === '"') i++;
+        else inQ = !inQ;
+      } else if (!inQ) {
+        if (ch === ",") commaCount++;
+        else if (ch === ";") semiCount++;
+        else if (ch === "\n") {
+          lineHits++;
+          if (lineHits >= 10) break;
         }
       }
-      out.push(cur.trim());
-      return out;
-    };
+    }
+    const delim = semiCount > commaCount ? ";" : ",";
 
-    const headers = parseLine(lines[0]).map((h) => h.trim());
-    const rows = lines.slice(1).map((line) => {
-      const vals = parseLine(line);
+    // RFC-4180 matrix tokenizer (handles newlines inside quoted headers/cells)
+    const matrix: string[][] = [];
+    let currentRow: string[] = [];
+    let cur = "";
+    let inQuotes = false;
+    for (let i = 0; i < clean.length; i++) {
+      const ch = clean[i];
+      if (ch === '"') {
+        if (inQuotes && clean[i + 1] === '"') {
+          cur += '"';
+          i++;
+        } else {
+          inQuotes = !inQuotes;
+        }
+      } else if (ch === delim && !inQuotes) {
+        currentRow.push(cur.trim());
+        cur = "";
+      } else if ((ch === "\r" || ch === "\n") && !inQuotes) {
+        if (ch === "\r" && clean[i + 1] === "\n") i++;
+        currentRow.push(cur.trim());
+        matrix.push(currentRow);
+        currentRow = [];
+        cur = "";
+      } else {
+        cur += ch;
+      }
+    }
+    if (cur.length > 0 || currentRow.length > 0) {
+      currentRow.push(cur.trim());
+      matrix.push(currentRow);
+    }
+    if (!matrix.length) return { headers: [], rows: [] };
+
+    const namaHeaderRe =
+      /^(nama|nama[\s_.]*(santri|mahasantri|mahasiswa|siswa|peserta|lengkap)|mahasantri|name)$/i;
+    const summaryCellRe =
+      /^(rata-rata|rata2|average|jumlah|total|nilai terendah|nilai tertinggi|min|max)$/i;
+
+    let headerRowIdx = 0;
+    let namaColIdx = -1;
+    let foundStructuredHeader = false;
+    const scanLimit = Math.min(matrix.length, 25);
+    for (let r = 0; r < scanLimit; r++) {
+      const cells = matrix[r].map(normCell);
+      const nIdx = cells.findIndex((c) => namaHeaderRe.test(c));
+      if (nIdx !== -1) {
+        headerRowIdx = r;
+        namaColIdx = nIdx;
+        foundStructuredHeader = true;
+        break;
+      }
+      const lc = cells.map((c) => c.toLowerCase());
+      if (
+        lc.includes("hari") &&
+        (lc.includes("tanggal") || lc.includes("tgl")) &&
+        (lc.includes("mapel") || lc.includes("matkul") || lc.includes("mata kuliah"))
+      ) {
+        headerRowIdx = r;
+        foundStructuredHeader = true;
+        break;
+      }
+    }
+
+    const metadata: { matkul?: string; dosen?: string; jumlahPertemuan?: number } = {};
+    for (let r = 0; r < headerRowIdx; r++) {
+      const cells = matrix[r].map(normCell);
+      for (let c = 0; c < cells.length; c++) {
+        const key = cells[c].toLowerCase().replace(/[:]/g, "").trim();
+        if (!key) continue;
+        const nextVal = cells.slice(c + 1).find((v) => v.length > 0);
+        if (!nextVal) continue;
+        if ((key === "materi" || key === "mata kuliah" || key === "matkul") && !metadata.matkul) {
+          metadata.matkul = nextVal;
+        } else if ((key === "dosen" || key === "pengampu" || key === "dosen pengampu") && !metadata.dosen) {
+          metadata.dosen = nextVal;
+        } else if (key === "jumlah pertemuan" && !metadata.jumlahPertemuan) {
+          const parsed = parseInt(nextVal, 10);
+          if (!isNaN(parsed) && parsed > 0) metadata.jumlahPertemuan = parsed;
+        }
+      }
+    }
+
+    const primaryRow = matrix[headerRowIdx].map(normCell);
+    const nextRow = matrix[headerRowIdx + 1]?.map(normCell);
+    let hasSubHeader = false;
+    if (foundStructuredHeader && nextRow && namaColIdx !== -1) {
+      const namaNextEmpty = !nextRow[namaColIdx];
+      const hasNumericSubCols = nextRow.some((c) => /^\d{1,2}$/.test(c));
+      if (namaNextEmpty && hasNumericSubCols) {
+        hasSubHeader = true;
+      }
+    }
+
+    const colCount = Math.max(primaryRow.length, hasSubHeader && nextRow ? nextRow.length : 0);
+    const headers: string[] = [];
+    const usedHeaderNames = new Map<string, number>();
+    for (let c = 0; c < colCount; c++) {
+      const p = primaryRow[c] || "";
+      const s = hasSubHeader && nextRow ? nextRow[c] || "" : "";
+      let hName = "";
+      if (hasSubHeader) {
+        if (/^\d{1,2}$/.test(s)) {
+          hName = `P${s}`;
+        } else if (p && s && p.toLowerCase() !== s.toLowerCase()) {
+          hName = `${p} (${s})`;
+        } else {
+          hName = p || s;
+        }
+      } else {
+        hName = p;
+      }
+      if (!hName) hName = `Kolom_${c + 1}`;
+      const count = usedHeaderNames.get(hName) || 0;
+      usedHeaderNames.set(hName, count + 1);
+      headers.push(count > 0 ? `${hName}_${count + 1}` : hName);
+    }
+
+    const dataStartIdx = headerRowIdx + (hasSubHeader ? 2 : 1);
+    const rows: Record<string, string>[] = [];
+    for (let r = dataStartIdx; r < matrix.length; r++) {
+      const vals = matrix[r];
+      if (!vals || vals.every((v) => !v.trim())) continue;
+      if (namaColIdx !== -1) {
+        const namaVal = normCell(vals[namaColIdx] || "");
+        const hasSummary = vals.some((v) => summaryCellRe.test(normCell(v)));
+        if (!namaVal || summaryCellRe.test(namaVal) || (hasSummary && !namaVal)) {
+          continue;
+        }
+      }
       const obj: Record<string, string> = {};
       headers.forEach((h, idx) => {
-        obj[h] = vals[idx] ?? "";
+        obj[h] = (vals[idx] ?? "").trim();
       });
-      return obj;
-    });
-    return { headers, rows };
+      rows.push(obj);
+    }
+
+    return { headers, rows, metadata };
   }
 
   router.post("/nilai/import-csv", async (req: AuthedRequest, res) => {
@@ -2514,22 +2641,43 @@ export function createApiRouter() {
       });
     }
 
-    const { headers, rows } = parseCsvRows(csvText);
+    const { headers, rows, metadata } = parseCsvRows(csvText);
     if (!headers.length || !rows.length) {
       return res.status(400).json({ ok: false, message: "File CSV kosong atau format header tidak valid." });
     }
 
+    const normHeaderKey = (h: string) =>
+      h.toLowerCase().replace(/\r?\n/g, " ").replace(/\s+/g, " ").trim();
+
     const findCol = (candidates: string[]) =>
-      headers.find((h) => candidates.includes(h.toLowerCase().trim()));
+      headers.find((h) => candidates.includes(normHeaderKey(h)));
+
+    const findColMatch = (re: RegExp) => headers.find((h) => re.test(normHeaderKey(h)));
 
     const colNo = findCol(["no", "no."]);
-    const colNoInduk = findCol(["no_induk", "no induk", "nim", "nis", "id"]);
-    const colNama = findCol(["nama", "nama_santri", "nama santri", "nama lengkap", "name"]);
+    const colNoInduk = findCol(["no_induk", "no. induk", "no induk", "nim", "nis", "id"]);
+    const colNama =
+      findCol([
+        "nama",
+        "nama_santri",
+        "nama santri",
+        "nama_mahasantri",
+        "nama mahasantri",
+        "nama mahasiswa",
+        "nama siswa",
+        "nama peserta",
+        "nama lengkap",
+        "mahasantri",
+        "name",
+      ]) ||
+      findColMatch(/^nama[\s_.]*(santri|mahasantri|mahasiswa|siswa|peserta|lengkap)?$/i);
     const colUser = findCol(["username", "telegram", "uname"]);
     const colKomentarUmum = findCol(["komentar", "catatan", "comment"]);
-    const colUtsQuiz = findCol(["uts_quiz", "uts quiz"]);
+    const colUtsQuiz =
+      findCol(["uts_quiz", "uts quiz", "uts", "ujian 1"]) || findColMatch(/^ujian\s*1\b/i);
     const colUtsPraktik = findCol(["uts_praktik", "uts praktik"]);
-    const colUasQuiz = findCol(["uas_quiz", "uas quiz"]);
+    const colUasQuiz =
+      findCol(["uas_quiz", "uas quiz", "uas", "ujian 2"]) || findColMatch(/^ujian\s*2\b/i);
     const colUasPraktik = findCol(["uas_praktik", "uas praktik"]);
 
     if (!colNama) {
@@ -2539,7 +2687,7 @@ export function createApiRouter() {
     const pertemuanCols: Array<{ header: string; pKey: string }> = [];
     const komentarCols: Record<string, string> = {};
     for (const h of headers) {
-      const lc = h.toLowerCase().trim();
+      const lc = normHeaderKey(h);
       const pMatch = lc.match(/^(?:p|pertemuan[\s_-]*)(\d+)$/i) || lc.match(/^(\d+)$/);
       if (pMatch) {
         pertemuanCols.push({ header: h, pKey: pMatch[1] });
@@ -2551,18 +2699,20 @@ export function createApiRouter() {
       }
     }
 
+    const effectiveDosen = String(dosen || "").trim() || metadata?.dosen || "";
     let m = db.nilai.find((x) => x.matkul.toLowerCase() === targetMatkul.toLowerCase());
     if (!m) {
       const maxP = pertemuanCols.reduce((mx, c) => Math.max(mx, Number(c.pKey) || 0), 0);
+      const targetJumlahP = metadata?.jumlahPertemuan || (maxP > 0 ? Math.max(maxP, 14) : undefined);
       m = {
         matkul: targetMatkul,
-        dosen: resolveDosenDisplayName(db, req.adminUser!, dosen),
-        ...(maxP > 0 ? { jumlah_pertemuan: Math.max(maxP, 14) } : {}),
+        dosen: resolveDosenDisplayName(db, req.adminUser!, effectiveDosen),
+        ...(targetJumlahP ? { jumlah_pertemuan: targetJumlahP } : {}),
         kelas: [{ [targetKelas]: [] }],
       };
       db.nilai.push(m);
-    } else if (dosen && String(dosen).trim() && !m.dosen) {
-      m.dosen = String(dosen).trim();
+    } else if (effectiveDosen && !m.dosen) {
+      m.dosen = effectiveDosen;
     }
 
     let arr: SantriNilai[] | undefined;

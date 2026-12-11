@@ -116,6 +116,18 @@ export function CsvImportModal({
     setRawCsv(text);
     setPreview(parsed);
     setImportKind(parsed.detectedKind);
+    if (parsed.metadata?.dosen && !dosen) {
+      setDosen(parsed.metadata.dosen);
+    }
+    if (parsed.metadata?.matkul && !defaultMatkul) {
+      const matched = allSelectableCourses.find(
+        (m) => m.toLowerCase() === parsed.metadata!.matkul!.toLowerCase(),
+      );
+      if (matched) {
+        setUseNewMatkul(false);
+        setMatkul(matched);
+      }
+    }
   }
 
   function readSelectedFile(file: File | undefined) {
@@ -330,6 +342,16 @@ export function CsvImportModal({
                   <div className="mt-0.5 font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
                     {preview.rows.length} baris · {preview.headers.length} kolom · Pemisah &quot;{preview.delimiter}&quot;
                   </div>
+                  {(preview.metadata?.matkul || preview.metadata?.dosen) && (
+                    <div className="mt-0.5 text-xs text-emerald-700 dark:text-emerald-400">
+                      Terdeteksi dari CSV: {[
+                        preview.metadata.matkul ? `Materi "${preview.metadata.matkul}"` : "",
+                        preview.metadata.dosen ? `Dosen "${preview.metadata.dosen}"` : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </div>
+                  )}
                 </div>
               </div>
               <button
