@@ -56,14 +56,30 @@ jobs:
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
           VPS_APP_DIR: ${{ secrets.VPS_APP_DIR }}
-          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
         run: |
           mkdir -p ~/.ssh
           printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
           ssh-keyscan -p "$VPS_PORT" -H "$VPS_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
 
-          ssh -i ~/.ssh/deploy_key -p "$VPS_PORT" -o StrictHostKeyChecking=accept-new "$VPS_USER@$VPS_HOST" bash -s <<EOF
+          SSH_OPTS="-i ~/.ssh/deploy_key -p $VPS_PORT -o StrictHostKeyChecking=accept-new"
+
+          # Pastikan folder tujuan ada dan siap menerima file tanpa menimpa .env atau data bot
+          ssh $SSH_OPTS "$VPS_USER@$VPS_HOST" bash -s <<EOF
+            set -e
+            APP_DIR="$VPS_APP_DIR"
+            if [ -z "\$APP_DIR" ]; then
+              APP_DIR="\$HOME/petik-web"
+            fi
+            APP_DIR="\${APP_DIR/#\~/\$HOME}"
+            mkdir -p "\$APP_DIR"
+          EOF
+
+          # Kirim source code (aman untuk repo private maupun folder yang sudah terisi)
+          tar --exclude=".git" --exclude="node_modules" --exclude=".env" --exclude=".env.*" --exclude="dist" --exclude="bot-data" -czf - . | \
+            ssh $SSH_OPTS "$VPS_USER@$VPS_HOST" "APP_DIR=\"$VPS_APP_DIR\"; [ -z \"\$APP_DIR\" ] && APP_DIR=\"\$HOME/petik-web\"; APP_DIR=\"\${APP_DIR/#\~/\$HOME}\"; tar -xzf - -C \"\$APP_DIR\""
+
+          ssh $SSH_OPTS "$VPS_USER@$VPS_HOST" bash -s <<EOF
             set -e
             [ -s "\$HOME/.nvm/nvm.sh" ] && . "\$HOME/.nvm/nvm.sh" || true
             export PATH="\$HOME/.local/bin:/usr/local/bin:\$PATH"
@@ -73,15 +89,7 @@ jobs:
               APP_DIR="\$HOME/petik-web"
             fi
             APP_DIR="\${APP_DIR/#\~/\$HOME}"
-
-            if [ ! -d "\$APP_DIR/.git" ]; then
-              mkdir -p "\$APP_DIR"
-              git clone "$REPO_URL" "\$APP_DIR"
-            fi
-
             cd "\$APP_DIR"
-            git fetch origin main
-            git reset --hard origin/main
 
             if [ -f package-lock.json ]; then
               npm ci
