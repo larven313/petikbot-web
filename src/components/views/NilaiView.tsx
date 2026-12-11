@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { MessageSquare, Plus, Trash2, Upload } from "lucide-react";
+import { FileSpreadsheet, MessageSquare, Plus, Trash2, Upload, Users } from "lucide-react";
 import { apiFetch } from "../../lib/api";
 import { Modal } from "../Modal";
 import { CsvImportModal } from "../CsvImportModal";
@@ -13,19 +13,24 @@ interface NilaiViewProps {
 
 export function NilaiView({ onToast, refreshTick, readOnly = false }: NilaiViewProps) {
   const [nilaiList, setNilaiList] = useState<MatkulNilai[]>([]);
-  const [selectedMatkulIdx, setSelectedMatkulIdx] = useState(0);
-  const [selectedKelas, setSelectedKelas] = useState("");
+  const [kelasTersedia, setKelasTersedia] = useState<string[]>(["ppw", "ppm", "psj"]);
+  const [selectedMatkulName, setSelectedMatkulName] = useState("");
+  const [selectedKelas, setSelectedKelas] = useState("ppw");
   const [ampu, setAmpu] = useState<string[]>([]);
   const [semuaMapel, setSemuaMapel] = useState<string[]>([]);
   const [addMapel, setAddMapel] = useState("");
   const [loading, setLoading] = useState(true);
+  const [initializingRoster, setInitializingRoster] = useState(false);
   const [checkedNoInduk, setCheckedNoInduk] = useState<string[]>([]);
   const [csvModalOpen, setCsvModalOpen] = useState(false);
+  const [csvTargetMatkul, setCsvTargetMatkul] = useState<string | undefined>(undefined);
+  const [csvTargetKelas, setCsvTargetKelas] = useState<string | undefined>(undefined);
 
   const [editModal, setEditModal] = useState<{
     matkul: string;
     kelasKey: string;
     santri: SantriNilai;
+    allowSelectSantri?: boolean;
     pertemuan: string;
     nilai: string;
     komentar: string;
@@ -48,28 +53,74 @@ export function NilaiView({ onToast, refreshTick, readOnly = false }: NilaiViewP
     selectedIds: [],
   });
 
-  async function loadData() {
+  async function loadData(focusTarget?: { matkul?: string; kelasKey?: string }) {
     setLoading(true);
     try {
-      const nRes = await apiFetch<{ ok: boolean; data: MatkulNilai[] }>("/api/nilai");
+      const nRes = await apiFetch<{
+        ok: boolean;
+        data: MatkulNilai[];
+        kelasTersedia?: string[];
+        matkulAmpu?: string[];
+        semuaMapel?: string[];
+      }>("/api/nilai");
       setNilaiList(nRes.data);
+      const nextKelasTersedia =
+        nRes.kelasTersedia && nRes.kelasTersedia.length > 0
+          ? nRes.kelasTersedia
+          : ["ppw", "ppm", "psj"];
+      setKelasTersedia(nextKelasTersedia);
+
+      let loadedAmpu = nRes.matkulAmpu || [];
+      let loadedAllMapel = nRes.semuaMapel || [];
 
       if (!readOnly) {
         const mRes = await apiFetch<{ ok: boolean; semuaMapel: string[]; ampu: string[] }>("/api/matkulku");
+        loadedAmpu = mRes.ampu;
+        loadedAllMapel = mRes.semuaMapel;
         setSemuaMapel(mRes.semuaMapel);
         setAmpu(mRes.ampu);
         const availableToAdd = mRes.semuaMapel.filter((x) => !mRes.ampu.includes(x));
         setAddMapel(availableToAdd[0] || "");
+      } else {
+        setSemuaMapel(loadedAllMapel);
+        setAmpu(loadedAmpu);
       }
 
-      const curMatkul = nRes.data[selectedMatkulIdx] || nRes.data[0];
-      if (curMatkul) {
-        const kelasKeys = curMatkul.kelas.flatMap((ko) =>
-          Object.keys(ko).filter((k) => Array.isArray(ko[k])),
-        );
-        if (!kelasKeys.includes(selectedKelas)) {
-          setSelectedKelas(kelasKeys[0] || "");
-        }
+      const selectableNames = readOnly
+        ? nRes.data.map((m) => m.matkul)
+        : [
+            ...new Set([
+              ...loadedAmpu,
+              ...nRes.data.map((m) => m.matkul),
+            ]),
+          ];
+
+      const preferredMatkul = focusTarget?.matkul
+        ? selectableNames.find((x) => x.toLowerCase() === focusTarget.matkul!.toLowerCase()) ||
+          focusTarget.matkul
+        : selectableNames.find((x) => x.toLowerCase() === selectedMatkulName.toLowerCase()) ||
+          loadedAmpu[0] ||
+          nRes.data[0]?.matkul ||
+          "";
+
+      if (preferredMatkul !== selectedMatkulName) {
+        setSelectedMatkulName(preferredMatkul);
+      }
+
+      const targetMatkulObj = nRes.data.find(
+        (m) => m.matkul.toLowerCase() === preferredMatkul.toLowerCase(),
+      );
+      const kelasKeysInMatkul = targetMatkulObj
+        ? targetMatkulObj.kelas.flatMap((ko) => Object.keys(ko).filter((k) => Array.isArray(ko[k])))
+        : [];
+      const availableKelas = readOnly
+        ? kelasKeysInMatkul
+        : [...new Set([...kelasKeysInMatkul, ...nextKelasTersedia])];
+
+      if (focusTarget?.kelasKey && availableKelas.includes(focusTarget.kelasKey)) {
+        setSelectedKelas(focusTarget.kelasKey);
+      } else if (!availableKelas.includes(selectedKelas)) {
+        setSelectedKelas(availableKelas[0] || "ppw");
       }
     } catch (err) {
       onToast(err instanceof Error ? err.message : "Gagal memuat nilai", "err");
@@ -82,11 +133,30 @@ export function NilaiView({ onToast, refreshTick, readOnly = false }: NilaiViewP
     loadData();
   }, [refreshTick]);
 
-  const currentMatkul = nilaiList[selectedMatkulIdx];
-  const kelasKeys = currentMatkul
+  const nilaiMatkulSet = new Set(nilaiList.map((m) => m.matkul.toLowerCase()));
+  const taughtOptions = readOnly ? [] : [...new Set(ampu)];
+  const taughtLowerSet = new Set(taughtOptions.map((m) => m.toLowerCase()));
+  const otherGradedOptions = nilaiList
+    .map((m) => m.matkul)
+    .filter((m) => !taughtLowerSet.has(m.toLowerCase()));
+  const allRekapOptions = readOnly
+    ? nilaiList.map((m) => m.matkul)
+    : [...taughtOptions, ...otherGradedOptions];
+
+  const activeMatkulName = allRekapOptions.includes(selectedMatkulName)
+    ? selectedMatkulName
+    : allRekapOptions[0] || "";
+
+  const currentMatkul = nilaiList.find(
+    (m) => m.matkul.toLowerCase() === activeMatkulName.toLowerCase(),
+  );
+  const kelasKeysFromMatkul = currentMatkul
     ? currentMatkul.kelas.flatMap((ko) => Object.keys(ko).filter((k) => Array.isArray(ko[k])))
     : [];
-  const activeKelasKey = kelasKeys.includes(selectedKelas) ? selectedKelas : kelasKeys[0] || "";
+  const kelasKeys = readOnly
+    ? kelasKeysFromMatkul
+    : [...new Set([...kelasKeysFromMatkul, ...kelasTersedia])];
+  const activeKelasKey = kelasKeys.includes(selectedKelas) ? selectedKelas : kelasKeys[0] || "ppw";
 
   let santriRows: SantriNilai[] = [];
   if (currentMatkul && activeKelasKey) {
@@ -101,6 +171,9 @@ export function NilaiView({ onToast, refreshTick, readOnly = false }: NilaiViewP
   const pertemuanKeys = [
     ...new Set(santriRows.flatMap((s) => Object.keys(s.nilai_pertemuan || {}))),
   ].sort((a, b) => Number(a) - Number(b));
+  const nextPertemuanKey = String(
+    Math.max(0, ...pertemuanKeys.map((p) => Number(p)).filter((n) => !isNaN(n))) + 1,
+  );
 
   const visibleIds = santriRows.map((s) => s.no_induk);
   const selectedInView = checkedNoInduk.filter((id) => visibleIds.includes(id));
@@ -118,6 +191,12 @@ export function NilaiView({ onToast, refreshTick, readOnly = false }: NilaiViewP
     } else {
       setCheckedNoInduk(visibleIds);
     }
+  }
+
+  function openCsvFor(matkulName?: string, kelasKey?: string) {
+    setCsvTargetMatkul(matkulName ?? activeMatkulName);
+    setCsvTargetKelas(kelasKey ?? activeKelasKey);
+    setCsvModalOpen(true);
   }
 
   function openBulkCommentModal() {
@@ -168,9 +247,38 @@ export function NilaiView({ onToast, refreshTick, readOnly = false }: NilaiViewP
       setAmpu(res.ampu);
       const nextAvail = semuaMapel.filter((x) => !res.ampu.includes(x));
       setAddMapel(nextAvail[0] || "");
+      if (action === "tambah") {
+        setSelectedMatkulName(matkul);
+        setCheckedNoInduk([]);
+      }
       onToast("Daftar matkul ampu diperbarui.");
     } catch (err) {
       onToast(err instanceof Error ? err.message : "Gagal memperbarui matkulku", "err");
+    }
+  }
+
+  async function handleInitRoster() {
+    if (!activeMatkulName || !activeKelasKey) return;
+    setInitializingRoster(true);
+    try {
+      const res = await apiFetch<{
+        ok: boolean;
+        matkul: string;
+        kelasKey: string;
+        message: string;
+      }>("/api/nilai/init-matkul", {
+        method: "POST",
+        body: JSON.stringify({
+          matkul: activeMatkulName,
+          kelasKey: activeKelasKey,
+        }),
+      });
+      onToast(res.message);
+      await loadData({ matkul: res.matkul, kelasKey: res.kelasKey });
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "Gagal memuat roster santri", "err");
+    } finally {
+      setInitializingRoster(false);
     }
   }
 
@@ -192,7 +300,7 @@ export function NilaiView({ onToast, refreshTick, readOnly = false }: NilaiViewP
       });
       onToast(res.message);
       setEditModal(null);
-      loadData();
+      loadData({ matkul: editModal.matkul, kelasKey: editModal.kelasKey });
     } catch (err) {
       onToast(err instanceof Error ? err.message : "Gagal menyimpan nilai", "err");
     }
@@ -223,13 +331,13 @@ export function NilaiView({ onToast, refreshTick, readOnly = false }: NilaiViewP
       onToast(`Komentar diperbarui untuk ${res.ditimpa} santri (${res.dilewati} dilewati).`);
       setBulkModal((prev) => ({ ...prev, open: false }));
       setCheckedNoInduk([]);
-      loadData();
+      loadData({ matkul: currentMatkul.matkul, kelasKey: activeKelasKey });
     } catch (err) {
       onToast(err instanceof Error ? err.message : "Gagal menyimpan komentar", "err");
     }
   }
 
-  if (loading && !nilaiList.length) {
+  if (loading && !nilaiList.length && !ampu.length) {
     return (
       <div className="h-80 animate-pulse rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900" />
     );
@@ -241,80 +349,161 @@ export function NilaiView({ onToast, refreshTick, readOnly = false }: NilaiViewP
     <div className="space-y-6">
       {!readOnly && (
         <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
-          <div>
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Mata Kuliah yang Diampu (/matkulku)
-            </h2>
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-              Daftar mata kuliah aktif untuk akun Anda saat ini
-            </p>
-          </div>
-          {availableMapel.length > 0 && (
-            <div className="flex items-center gap-2">
-              <select
-                value={addMapel}
-                onChange={(e) => setAddMapel(e.target.value)}
-                aria-label="Pilih mata kuliah"
-                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-800 focus:border-emerald-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
-              >
-                {availableMapel.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                onClick={() => handleMatkulAction("tambah", addMapel)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 whitespace-nowrap shrink-0"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>Tambah</span>
-              </button>
+          <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                Mata Kuliah yang Diampu (/matkulku)
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                Daftar mata kuliah aktif untuk akun Anda saat ini — siap diisi nilai atau impor CSV
+              </p>
             </div>
-          )}
-        </div>
-
-        <div className="mt-4 divide-y divide-slate-200 border-t border-slate-200 dark:divide-slate-800 dark:border-slate-800">
-          {ampu.length ? (
-            ampu.map((m) => (
-              <div key={m} className="flex items-center justify-between py-2.5 text-sm">
-                <span className="font-medium text-slate-800 dark:text-slate-200">{m}</span>
+            {availableMapel.length > 0 && (
+              <div className="flex items-center gap-2">
+                <select
+                  value={addMapel}
+                  onChange={(e) => setAddMapel(e.target.value)}
+                  aria-label="Pilih mata kuliah"
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-800 focus:border-emerald-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+                >
+                  {availableMapel.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
                 <button
                   type="button"
-                  onClick={() => handleMatkulAction("hapus", m)}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 hover:text-rose-700 dark:text-rose-400"
+                  onClick={() => handleMatkulAction("tambah", addMapel)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 whitespace-nowrap shrink-0"
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  <span>Hapus</span>
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Tambah</span>
                 </button>
               </div>
-            ))
-          ) : (
-            <div className="py-4 text-xs text-slate-500">Belum ada mata kuliah yang dipilih.</div>
-          )}
-        </div>
-      </section>
+            )}
+          </div>
+
+          <div className="mt-4 divide-y divide-slate-200 border-t border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+            {ampu.length ? (
+              ampu.map((m) => {
+                const matkulObj = nilaiList.find((x) => x.matkul.toLowerCase() === m.toLowerCase());
+                const kelasNames = matkulObj
+                  ? matkulObj.kelas.flatMap((ko) =>
+                      Object.keys(ko).filter((k) => Array.isArray(ko[k]) && ko[k].length > 0),
+                    )
+                  : [];
+                const totalSantri = matkulObj
+                  ? matkulObj.kelas.reduce(
+                      (sum, ko) =>
+                        sum +
+                        Object.values(ko).reduce(
+                          (s, arr) => s + (Array.isArray(arr) ? arr.length : 0),
+                          0,
+                        ),
+                      0,
+                    )
+                  : 0;
+                const isSelected = activeMatkulName.toLowerCase() === m.toLowerCase();
+
+                return (
+                  <div
+                    key={m}
+                    className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-sm"
+                  >
+                    <div className="min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedMatkulName(m);
+                          setCheckedNoInduk([]);
+                        }}
+                        className={`text-left font-medium transition-colors ${
+                          isSelected
+                            ? "text-emerald-700 dark:text-emerald-400"
+                            : "text-slate-800 hover:text-emerald-700 dark:text-slate-200 dark:hover:text-emerald-400"
+                        }`}
+                      >
+                        {m}
+                      </button>
+                      <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                        {totalSantri > 0
+                          ? `Sudah ada nilai · ${totalSantri} santri (${kelasNames.map((k) => k.toUpperCase()).join(", ")})`
+                          : "Belum ada nilai"}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-3 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedMatkulName(m);
+                          setCheckedNoInduk([]);
+                          openCsvFor(m, kelasNames[0] || activeKelasKey);
+                        }}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 hover:text-emerald-800 dark:text-emerald-400 dark:hover:text-emerald-300 whitespace-nowrap shrink-0"
+                      >
+                        <Upload className="h-3.5 w-3.5" />
+                        <span>Import CSV</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleMatkulAction("hapus", m)}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 hover:text-rose-700 dark:text-rose-400 whitespace-nowrap shrink-0"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>Hapus</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            ) : (
+              <div className="py-4 text-xs text-slate-500">
+                Belum ada mata kuliah yang dipilih.
+              </div>
+            )}
+          </div>
+        </section>
       )}
 
       <section className="rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
           <div className="flex flex-wrap items-center gap-2.5">
             <select
-              value={selectedMatkulIdx}
+              value={activeMatkulName}
               onChange={(e) => {
-                setSelectedMatkulIdx(Number(e.target.value));
+                setSelectedMatkulName(e.target.value);
                 setCheckedNoInduk([]);
               }}
               aria-label="Pilih mata kuliah rekap"
               className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
             >
-              {nilaiList.map((m, i) => (
-                <option key={m.matkul} value={i}>
-                  {m.matkul}
-                </option>
-              ))}
+              {!readOnly && taughtOptions.length > 0 && (
+                <optgroup label="Matkul yang Diampu">
+                  {taughtOptions.map((m) => (
+                    <option key={`rekap-ampu-${m}`} value={m}>
+                      {m}
+                      {nilaiMatkulSet.has(m.toLowerCase()) ? "" : " (Belum ada nilai)"}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {!readOnly && otherGradedOptions.length > 0 && (
+                <optgroup label="Matkul Lain (Sudah Ada Nilai)">
+                  {otherGradedOptions.map((m) => (
+                    <option key={`rekap-other-${m}`} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {readOnly &&
+                allRekapOptions.map((m) => (
+                  <option key={`rekap-ro-${m}`} value={m}>
+                    {m}
+                  </option>
+                ))}
             </select>
 
             <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800">
@@ -339,164 +528,287 @@ export function NilaiView({ onToast, refreshTick, readOnly = false }: NilaiViewP
           </div>
 
           {!readOnly && (
-          <div className="flex flex-wrap items-center gap-2">
-            {selectedInView.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              {selectedInView.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setCheckedNoInduk([])}
+                  className="text-xs text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 whitespace-nowrap"
+                >
+                  Bersihkan ({selectedInView.length})
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => setCheckedNoInduk([])}
-                className="text-xs text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 whitespace-nowrap"
+                onClick={() => openCsvFor(activeMatkulName, activeKelasKey)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
               >
-                Bersihkan ({selectedInView.length})
+                <Upload className="h-3.5 w-3.5" />
+                <span>Import CSV</span>
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setCsvModalOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
-            >
-              <Upload className="h-3.5 w-3.5" />
-              <span>Import CSV</span>
-            </button>
-            <button
-              type="button"
-              onClick={openBulkCommentModal}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                selectedInView.length > 0
-                  ? "bg-emerald-600 text-white hover:bg-emerald-700"
-                  : "border border-slate-300 bg-white font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
-              }`}
-            >
-              <MessageSquare className="h-3.5 w-3.5" />
-              <span>
-                {selectedInView.length > 0
-                  ? `Tambah / Update Komentar (${selectedInView.length})`
-                  : "Tambah / Update Komentar"}
-              </span>
-            </button>
-          </div>
+              {santriRows.length > 0 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const firstSantri = santriRows[0];
+                      if (!firstSantri) return;
+                      setEditModal({
+                        matkul: currentMatkul?.matkul || activeMatkulName,
+                        kelasKey: activeKelasKey,
+                        santri: firstSantri,
+                        allowSelectSantri: true,
+                        pertemuan: nextPertemuanKey,
+                        nilai: "",
+                        komentar: "",
+                        kirimNotif: true,
+                      });
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>Input P{nextPertemuanKey}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openBulkCommentModal}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                      selectedInView.length > 0
+                        ? "bg-emerald-600 text-white hover:bg-emerald-700"
+                        : "border border-slate-300 bg-white font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
+                    }`}
+                  >
+                    <MessageSquare className="h-3.5 w-3.5" />
+                    <span>
+                      {selectedInView.length > 0
+                        ? `Tambah / Update Komentar (${selectedInView.length})`
+                        : "Tambah / Update Komentar"}
+                    </span>
+                  </button>
+                </>
+              )}
+            </div>
           )}
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-slate-200 text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                {!readOnly && (
-                <th className="w-10 px-4 py-2.5 text-center">
-                  <input
-                    type="checkbox"
-                    checked={allChecked}
-                    onChange={toggleAllRows}
-                    aria-label="Pilih semua santri"
-                  />
-                </th>
-                )}
-                <th className="px-3 py-2.5 font-medium">No</th>
-                <th className="px-4 py-2.5 font-medium">Nama Santri</th>
-                <th className="px-4 py-2.5 font-medium">Username</th>
-                {pertemuanKeys.map((p) => (
-                  <th key={p} className="px-3 py-2.5 text-center font-medium">
-                    P{p}
-                  </th>
-                ))}
-                <th className="px-4 py-2.5 text-right font-medium">Rata-rata</th>
-                <th className="px-4 py-2.5 text-center font-medium">Huruf</th>
-                <th className="px-4 py-2.5 text-right font-medium">Rank</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-              {santriRows.map((s) => {
-                const isChecked = checkedNoInduk.includes(s.no_induk);
-                return (
-                  <tr
-                    key={s.no_induk}
-                    className={
-                      isChecked
-                        ? "bg-emerald-50/70 dark:bg-emerald-950/25"
-                        : "hover:bg-slate-50 dark:hover:bg-slate-800/40"
-                    }
-                  >
+        {santriRows.length === 0 ? (
+          <div className="px-6 py-12 text-center">
+            <FileSpreadsheet className="mx-auto mb-3 h-9 w-9 text-slate-300 dark:text-slate-600" />
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              Belum ada nilai untuk {activeMatkulName || "mata kuliah ini"} ({activeKelasKey.toUpperCase()})
+            </h3>
+            <p className="mx-auto mt-1.5 max-w-lg text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+              {readOnly
+                ? "Belum ada data nilai yang dipublikasikan untuk mata kuliah dan kelas ini."
+                : "Impor file CSV nilai untuk mengisi daftar nilai awal secara massal, atau muat roster santri kelas agar bisa menginput nilai langsung per pertemuan di tabel."}
+            </p>
+            {!readOnly && activeMatkulName && (
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => openCsvFor(activeMatkulName, activeKelasKey)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 whitespace-nowrap shrink-0"
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  <span>Import CSV {activeMatkulName}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={initializingRoster}
+                  onClick={handleInitRoster}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
+                >
+                  <Users className="h-3.5 w-3.5" />
+                  <span>
+                    {initializingRoster
+                      ? "Memuat Roster..."
+                      : `Muat Roster Santri (${activeKelasKey.toUpperCase()})`}
+                  </span>
+                </button>
+              </div>
+            )}
+          </div>
+        ) : (
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 text-slate-500 dark:border-slate-800 dark:text-slate-400">
                     {!readOnly && (
-                    <td className="px-4 py-2.5 text-center">
-                      <input
-                        type="checkbox"
-                        checked={isChecked}
-                        onChange={() => toggleRowCheck(s.no_induk)}
-                        aria-label={`Pilih ${s.nama}`}
-                      />
-                    </td>
+                      <th className="w-10 px-4 py-2.5 text-center">
+                        <input
+                          type="checkbox"
+                          checked={allChecked}
+                          onChange={toggleAllRows}
+                          aria-label="Pilih semua santri"
+                        />
+                      </th>
                     )}
-                    <td className="px-3 py-2.5 font-mono tabular-nums text-slate-500">{s.no}</td>
-                    <td className="px-4 py-2.5 font-medium whitespace-nowrap text-slate-900 dark:text-slate-100">
-                      {s.nama}
-                    </td>
-                    <td className="px-4 py-2.5 font-mono text-slate-500 dark:text-slate-400">
-                      {s.username
-                        ? `@${s.username}`
-                        : s.backup_id || (s.chat_id ? `ID ${s.chat_id}` : "-")}
-                    </td>
-                    {pertemuanKeys.map((p) => {
-                      const cell = s.nilai_pertemuan?.[p];
-                      const hasVal = cell?.nilai !== null && cell?.nilai !== undefined;
-                      return (
-                        <td key={p} className="px-2 py-1.5 text-center">
-                          <button
-                            type="button"
-                            disabled={readOnly}
-                            onClick={() => {
-                              if (readOnly) return;
-                              setEditModal({
-                                matkul: currentMatkul.matkul,
-                                kelasKey: activeKelasKey,
-                                santri: s,
-                                pertemuan: p,
-                                nilai: hasVal ? String(cell.nilai) : "",
-                                komentar: cell?.komentar || "",
-                                kirimNotif: true,
-                              });
-                            }}
-                            title={cell?.komentar || (readOnly ? "Nilai pertemuan" : "Klik untuk mengubah nilai")}
-                            className={`inline-flex min-w-[44px] items-center justify-center gap-1 rounded px-2 py-1 font-mono tabular-nums text-slate-800 dark:text-slate-200 ${
-                              readOnly
-                                ? "cursor-default"
-                                : "transition-colors hover:bg-emerald-50 hover:text-emerald-700 dark:hover:bg-emerald-950/60 dark:hover:text-emerald-300"
-                            }`}
-                          >
-                            <span>{hasVal ? cell.nilai : "—"}</span>
-                            {cell?.komentar && (
-                              <MessageSquare className="h-3 w-3 text-slate-400" aria-label="Memiliki komentar" />
-                            )}
-                          </button>
-                        </td>
-                      );
-                    })}
-                    <td className="px-4 py-2.5 text-right font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
-                      {s["rata-rata"] ?? "-"}
-                    </td>
-                    <td className="px-4 py-2.5 text-center font-semibold text-slate-700 dark:text-slate-300">
-                      {s.huruf || "-"}
-                    </td>
-                    <td className="px-4 py-2.5 text-right font-mono tabular-nums text-slate-500">
-                      {s.peringkat ? `#${s.peringkat}` : "-"}
-                    </td>
+                    <th className="px-3 py-2.5 font-medium">No</th>
+                    <th className="px-4 py-2.5 font-medium">Nama Santri</th>
+                    <th className="px-4 py-2.5 font-medium">Username</th>
+                    {pertemuanKeys.map((p) => (
+                      <th key={p} className="px-3 py-2.5 text-center font-medium">
+                        P{p}
+                      </th>
+                    ))}
+                    <th className="px-4 py-2.5 text-right font-medium">Rata-rata</th>
+                    <th className="px-4 py-2.5 text-center font-medium">Huruf</th>
+                    <th className="px-4 py-2.5 text-right font-medium">Rank</th>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-        <div className="border-t border-slate-200 px-5 py-2.5 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-          Centang santri untuk menambah atau memperbarui komentar secara checklist, atau klik angka P1..Pn untuk edit satuan.
-        </div>
+                </thead>
+                <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                  {santriRows.map((s) => {
+                    const isChecked = checkedNoInduk.includes(s.no_induk);
+                    return (
+                      <tr
+                        key={s.no_induk}
+                        className={
+                          isChecked
+                            ? "bg-emerald-50/70 dark:bg-emerald-950/25"
+                            : "hover:bg-slate-50 dark:hover:bg-slate-800/40"
+                        }
+                      >
+                        {!readOnly && (
+                          <td className="px-4 py-2.5 text-center">
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={() => toggleRowCheck(s.no_induk)}
+                              aria-label={`Pilih ${s.nama}`}
+                            />
+                          </td>
+                        )}
+                        <td className="px-3 py-2.5 font-mono tabular-nums text-slate-500">{s.no}</td>
+                        <td className="px-4 py-2.5 font-medium whitespace-nowrap text-slate-900 dark:text-slate-100">
+                          {s.nama}
+                        </td>
+                        <td className="px-4 py-2.5 font-mono text-slate-500 dark:text-slate-400">
+                          {s.username
+                            ? `@${s.username}`
+                            : s.backup_id || (s.chat_id ? `ID ${s.chat_id}` : "-")}
+                        </td>
+                        {pertemuanKeys.map((p) => {
+                          const cell = s.nilai_pertemuan?.[p];
+                          const hasVal = cell?.nilai !== null && cell?.nilai !== undefined;
+                          return (
+                            <td key={p} className="px-2 py-1.5 text-center">
+                              <button
+                                type="button"
+                                disabled={readOnly}
+                                onClick={() => {
+                                  if (readOnly) return;
+                                  setEditModal({
+                                    matkul: currentMatkul?.matkul || activeMatkulName,
+                                    kelasKey: activeKelasKey,
+                                    santri: s,
+                                    pertemuan: p,
+                                    nilai: hasVal ? String(cell.nilai) : "",
+                                    komentar: cell?.komentar || "",
+                                    kirimNotif: true,
+                                  });
+                                }}
+                                title={
+                                  cell?.komentar ||
+                                  (readOnly ? "Nilai pertemuan" : "Klik untuk mengubah nilai")
+                                }
+                                className={`inline-flex min-w-[44px] items-center justify-center gap-1 rounded px-2 py-1 font-mono tabular-nums text-slate-800 dark:text-slate-200 ${
+                                  readOnly
+                                    ? "cursor-default"
+                                    : "transition-colors hover:bg-emerald-50 hover:text-emerald-700 dark:hover:bg-emerald-950/60 dark:hover:text-emerald-300"
+                                }`}
+                              >
+                                <span>{hasVal ? cell.nilai : "—"}</span>
+                                {cell?.komentar && (
+                                  <MessageSquare
+                                    className="h-3 w-3 text-slate-400"
+                                    aria-label="Memiliki komentar"
+                                  />
+                                )}
+                              </button>
+                            </td>
+                          );
+                        })}
+                        <td className="px-4 py-2.5 text-right font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                          {s["rata-rata"] ?? "-"}
+                        </td>
+                        <td className="px-4 py-2.5 text-center font-semibold text-slate-700 dark:text-slate-300">
+                          {s.huruf || "-"}
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-mono tabular-nums text-slate-500">
+                          {s.peringkat ? `#${s.peringkat}` : "-"}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <div className="border-t border-slate-200 px-5 py-2.5 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+              Centang santri untuk menambah atau memperbarui komentar secara checklist, atau klik angka P1..Pn untuk edit satuan.
+            </div>
+          </>
+        )}
       </section>
 
       <Modal
         open={Boolean(editModal)}
-        title={editModal ? `Ubah Nilai — ${editModal.santri.nama} (P${editModal.pertemuan})` : ""}
+        title={editModal ? `Input / Ubah Nilai — ${editModal.matkul} (P${editModal.pertemuan})` : ""}
         onClose={() => setEditModal(null)}
       >
         {editModal && (
           <div className="space-y-4 text-sm">
+            {editModal.allowSelectSantri ? (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="sm:col-span-2">
+                  <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                    Santri
+                  </label>
+                  <select
+                    value={editModal.santri.no_induk}
+                    onChange={(e) => {
+                      const nextSantri = santriRows.find((s) => s.no_induk === e.target.value);
+                      if (!nextSantri) return;
+                      const cell = nextSantri.nilai_pertemuan?.[editModal.pertemuan];
+                      setEditModal({
+                        ...editModal,
+                        santri: nextSantri,
+                        nilai:
+                          cell?.nilai !== null && cell?.nilai !== undefined
+                            ? String(cell.nilai)
+                            : "",
+                        komentar: cell?.komentar || "",
+                      });
+                    }}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-950"
+                  >
+                    {santriRows.map((s) => (
+                      <option key={s.no_induk} value={s.no_induk}>
+                        {s.no}. {s.nama}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                    Pertemuan
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={30}
+                    value={editModal.pertemuan}
+                    onChange={(e) => setEditModal({ ...editModal, pertemuan: e.target.value || "1" })}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs tabular-nums dark:border-slate-700 dark:bg-slate-950"
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                Santri: <span className="font-semibold text-slate-900 dark:text-slate-100">{editModal.santri.nama}</span>
+              </div>
+            )}
+
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
                 Nilai (0–100)
@@ -702,11 +1014,13 @@ export function NilaiView({ onToast, refreshTick, readOnly = false }: NilaiViewP
         onClose={() => setCsvModalOpen(false)}
         defaultMode="nilai"
         existingMatkulList={nilaiList.map((m) => m.matkul)}
+        taughtMatkulList={ampu}
+        allMatkulList={semuaMapel}
         existingKelasList={kelasKeys}
-        defaultMatkul={currentMatkul?.matkul}
-        defaultKelas={activeKelasKey}
+        defaultMatkul={csvTargetMatkul ?? activeMatkulName}
+        defaultKelas={csvTargetKelas ?? activeKelasKey}
         onToast={onToast}
-        onSuccess={loadData}
+        onSuccess={(result) => loadData(result)}
       />
     </div>
   );

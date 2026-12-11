@@ -69,6 +69,176 @@ function findUserForSantri(santri: {
   });
 }
 
+function getAllMapelCatalog(db: ReturnType<typeof getDb>): string[] {
+  const set = new Set<string>();
+  const liburKw = ["libur", "idul", "isra", "natal", "nyepi", "tahun baru", "uji kompetensi"];
+  for (const e of db.jadwal) {
+    for (const w of e.jadwal_mingguan || []) {
+      for (const h of w.jadwal_harian || []) {
+        if (h.mapel && h.mapel !== "-" && !liburKw.some((k) => h.mapel.toLowerCase().includes(k))) {
+          set.add(h.mapel.trim());
+        }
+      }
+    }
+  }
+  for (const m of db.nilai) {
+    if (m.matkul) set.add(m.matkul.trim());
+  }
+  for (const list of Object.values(db.matkulAmpu || {})) {
+    for (const mk of list || []) {
+      if (mk && mk.trim()) set.add(mk.trim());
+    }
+  }
+  return [...set].sort((a, b) => a.localeCompare(b, "id"));
+}
+
+function resolveDosenDisplayName(
+  db: ReturnType<typeof getDb>,
+  adminUser: NonNullable<AuthedRequest["adminUser"]>,
+  explicitDosen?: string,
+): string {
+  const cleanExplicit = String(explicitDosen || "").trim();
+  if (cleanExplicit) return cleanExplicit;
+  const uname = adminUser.username.toLowerCase();
+  const botUser = db.users.find((u) => u.username?.toLowerCase() === uname);
+  if (botUser) return getUserDisplayName(botUser);
+  return adminUser.displayName || `@${adminUser.username}`;
+}
+
+function isMatkulAllowedForUser(
+  db: ReturnType<typeof getDb>,
+  adminUser: NonNullable<AuthedRequest["adminUser"]>,
+  matkulName: string,
+): boolean {
+  if (adminUser.isSuperAdmin) return true;
+  const uname = adminUser.username.toLowerCase();
+  const target = matkulName.trim().toLowerCase();
+  const ampuList = db.matkulAmpu[uname] || [];
+  if (ampuList.some((x) => x.trim().toLowerCase() === target)) return true;
+  const existing = db.nilai.find((m) => m.matkul.trim().toLowerCase() === target);
+  if (existing?.dosen) {
+    const dLower = existing.dosen.toLowerCase();
+    if (dLower.includes(uname) || (adminUser.displayName && dLower.includes(adminUser.displayName.toLowerCase()))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function getRosterSantriForKelas(db: ReturnType<typeof getDb>, rawKelasKey: string) {
+  const kelasKey = rawKelasKey.trim().toLowerCase();
+  const adminSet = new Set(db.admins.map((a) => a.username.toLowerCase()));
+  const seenKey = new Set<string>();
+  const roster: Array<{
+    no: number;
+    no_induk: string;
+    nama: string;
+    username: string | null;
+    backup_id: string | null;
+    chat_id: number | null;
+  }> = [];
+
+  for (const m of db.nilai) {
+    for (const ko of m.kelas || []) {
+      const arr = ko[kelasKey];
+      if (!Array.isArray(arr)) continue;
+      for (const s of [...arr].sort((a, b) => (a.no || 999) - (b.no || 999))) {
+        const linked = findUserForSantri(s);
+        const normName = s.nama.trim().toLowerCase();
+        const dedupeKey = s.no_induk ? `id:${s.no_induk}` : `nm:${normName}`;
+        if (seenKey.has(dedupeKey) || seenKey.has(`nm:${normName}`)) continue;
+        seenKey.add(dedupeKey);
+        seenKey.add(`nm:${normName}`);
+        roster.push({
+          no: s.no || roster.length + 1,
+          no_induk: s.no_induk || linked?.no_induk || (linked ? ensureFallbackIdentity(linked) : `ptk_${s.chat_id || roster.length + 1}`),
+          nama: s.nama,
+          username: linked?.username || s.username || null,
+          backup_id: linked ? ensureFallbackIdentity(linked) : s.backup_id || null,
+          chat_id: linked?.id || s.chat_id || null,
+        });
+      }
+    }
+  }
+
+  const targetJurusan = KELAS_KE_JURUSAN[kelasKey];
+  if (targetJurusan || kelasKey) {
+    const matchingUsers = db.users
+      .filter((u) => {
+        if (u.username && adminSet.has(u.username.toLowerCase())) return false;
+        const j = (u.jurusan || "").toLowerCase();
+        if (targetJurusan && j === targetJurusan.toLowerCase()) return true;
+        return kelasKey ? j.includes(`(${kelasKey})`) || j.includes(`- ${kelasKey}`) || j.startsWith(kelasKey) : false;
+      })
+      .sort((a, b) => getUserDisplayName(a).localeCompare(getUserDisplayName(b), "id"));
+
+    for (const u of matchingUsers) {
+      const displayName = getUserDisplayName(u);
+      const normName = displayName.trim().toLowerCase();
+      const noInduk = u.no_induk || ensureFallbackIdentity(u);
+      if (seenKey.has(`id:${noInduk}`) || seenKey.has(`nm:${normName}`)) continue;
+      seenKey.add(`id:${noInduk}`);
+      seenKey.add(`nm:${normName}`);
+      roster.push({
+        no: roster.length + 1,
+        no_induk: noInduk,
+        nama: displayName,
+        username: u.username || null,
+        backup_id: ensureFallbackIdentity(u),
+        chat_id: u.id,
+      });
+    }
+  }
+
+  return roster.map((r, idx) => ({ ...r, no: idx + 1 }));
+}
+
+function findBotUserForCsvRow(
+  db: ReturnType<typeof getDb>,
+  opts: { noInduk?: string; username?: string | null; nama: string },
+) {
+  const normName = opts.nama.trim().toLowerCase();
+  const cleanUser = opts.username?.replace(/^@/, "").trim().toLowerCase();
+  return db.users.find((u) => {
+    if (opts.noInduk && u.no_induk && u.no_induk === opts.noInduk) return true;
+    if (cleanUser && u.username && u.username.toLowerCase() === cleanUser) return true;
+    if (normName && getUserDisplayName(u).trim().toLowerCase() === normName) return true;
+    return false;
+  });
+}
+
+function syncSnapshotForMatkulKelas(db: ReturnType<typeof getDb>, matkulName: string, kelasKey: string) {
+  const srcMatkul = db.nilai.find((x) => x.matkul.toLowerCase() === matkulName.toLowerCase());
+  if (!srcMatkul) return;
+  const srcArr = srcMatkul.kelas.find((ko) => Array.isArray(ko[kelasKey]))?.[kelasKey];
+  if (!srcArr) return;
+  const clonedArr: SantriNilai[] = JSON.parse(JSON.stringify(srcArr));
+
+  let snapMatkul = db.snapshotNilai.find((x) => x.matkul.toLowerCase() === matkulName.toLowerCase());
+  if (!snapMatkul) {
+    snapMatkul = {
+      matkul: srcMatkul.matkul,
+      dosen: srcMatkul.dosen,
+      jumlah_pertemuan: srcMatkul.jumlah_pertemuan,
+      kelas: [{ [kelasKey]: clonedArr }],
+    };
+    db.snapshotNilai.push(snapMatkul);
+    return;
+  }
+  const snapKelasObj = snapMatkul.kelas.find((ko) => Array.isArray(ko[kelasKey]));
+  if (snapKelasObj) {
+    snapKelasObj[kelasKey] = clonedArr;
+  } else {
+    snapMatkul.kelas.push({ [kelasKey]: clonedArr });
+  }
+}
+
+function escapeCsvCell(val: string | number | null | undefined): string {
+  const s = val === null || val === undefined ? "" : String(val);
+  if (/[",\r\n;]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+  return s;
+}
+
 function getDaftarSantriGabungan() {
   const db = getDb();
   const hasil: Array<{
@@ -954,11 +1124,156 @@ export function createApiRouter() {
   router.get("/nilai", (req: AuthedRequest, res) => {
     const db = getDb();
     const uname = req.adminUser!.username.toLowerCase();
+    const kelasTersedia = [...new Set(["ppw", "ppm", "psj", ...getKelasTersedia()])];
     res.json({
       ok: true,
       data: db.nilai,
-      kelasTersedia: getKelasTersedia(),
+      kelasTersedia,
       matkulAmpu: db.matkulAmpu[uname] || [],
+      semuaMapel: getAllMapelCatalog(db),
+    });
+  });
+
+  router.get("/nilai/template-csv", (req: AuthedRequest, res) => {
+    const db = getDb();
+    const kelasKey = String(req.query.kelas || "ppw").trim().toLowerCase() || "ppw";
+    const matkulRaw = String(req.query.matkul || "").trim();
+    const roster = getRosterSantriForKelas(db, kelasKey);
+
+    const existingMatkul = matkulRaw
+      ? db.nilai.find((x) => x.matkul.toLowerCase() === matkulRaw.toLowerCase())
+      : undefined;
+    const existingArr = existingMatkul?.kelas.find((ko) => Array.isArray(ko[kelasKey]))?.[kelasKey];
+
+    const header = "no,no_induk,nama,username,P1,P2,P3,uts_quiz,uts_praktik,uas_quiz,uas_praktik,komentar";
+    const lines = [header];
+
+    if (existingArr && existingArr.length > 0) {
+      for (const s of existingArr) {
+        const p1 = s.nilai_pertemuan?.["1"]?.nilai ?? "";
+        const p2 = s.nilai_pertemuan?.["2"]?.nilai ?? "";
+        const p3 = s.nilai_pertemuan?.["3"]?.nilai ?? "";
+        const uq = s.uts_quiz ?? s.ujian?.uts_quiz ?? "";
+        const up = s.uts_praktik ?? s.ujian?.uts_praktik ?? "";
+        const aq = s.uas_quiz ?? s.ujian?.uas_quiz ?? "";
+        const ap = s.uas_praktik ?? s.ujian?.uas_praktik ?? "";
+        const k1 = s.nilai_pertemuan?.["1"]?.komentar || "";
+        lines.push(
+          [s.no, s.no_induk, s.nama, s.username || "", p1, p2, p3, uq, up, aq, ap, k1]
+            .map(escapeCsvCell)
+            .join(","),
+        );
+      }
+    } else if (roster.length > 0) {
+      for (const s of roster) {
+        lines.push(
+          [s.no, s.no_induk, s.nama, s.username || "", "", "", "", "", "", "", "", ""]
+            .map(escapeCsvCell)
+            .join(","),
+        );
+      }
+    } else {
+      lines.push("1,20260101,Ahmad Fauzan,ahmadfauzan,88,90,92,85,90,,,Catatan opsional");
+      lines.push("2,20260102,Bima Pratama,bimapratama,84,86,88,82,85,,,");
+    }
+
+    const slugMatkul = (matkulRaw || "nilai")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_|_$/g, "");
+    res.json({
+      ok: true,
+      filename: `template_${slugMatkul || "nilai"}_${kelasKey}.csv`,
+      csv: lines.join("\n"),
+      santriCount: existingArr?.length || roster.length,
+    });
+  });
+
+  router.post("/nilai/init-matkul", (req: AuthedRequest, res) => {
+    const { matkul, kelasKey, dosen, pertemuanCount } = req.body || {};
+    const targetMatkul = String(matkul || "").trim();
+    const targetKelas = String(kelasKey || "").trim().toLowerCase();
+    if (!targetMatkul || !targetKelas) {
+      return res.status(400).json({ ok: false, message: "Mata kuliah dan kelas wajib dipilih." });
+    }
+
+    const db = getDb();
+    if (!isMatkulAllowedForUser(db, req.adminUser!, targetMatkul)) {
+      return res.status(403).json({
+        ok: false,
+        message: "Anda hanya dapat menginisialisasi mata kuliah yang Anda ampu (/matkulku).",
+      });
+    }
+
+    const pTotal = Math.max(1, Math.min(16, Number(pertemuanCount) || 3));
+    const roster = getRosterSantriForKelas(db, targetKelas);
+    if (!roster.length) {
+      return res.status(400).json({
+        ok: false,
+        message: `Belum ada data roster santri untuk kelas ${targetKelas.toUpperCase()}. Gunakan Import CSV untuk menambahkan santri baru.`,
+      });
+    }
+
+    let m = db.nilai.find((x) => x.matkul.toLowerCase() === targetMatkul.toLowerCase());
+    if (!m) {
+      m = {
+        matkul: targetMatkul,
+        dosen: resolveDosenDisplayName(db, req.adminUser!, dosen),
+        jumlah_pertemuan: pTotal,
+        kelas: [],
+      };
+      db.nilai.push(m);
+    }
+
+    const existingKelas = m.kelas.find((ko) => Array.isArray(ko[targetKelas]));
+    if (existingKelas && existingKelas[targetKelas].length > 0) {
+      return res.status(409).json({
+        ok: false,
+        message: `${m.matkul} kelas ${targetKelas.toUpperCase()} sudah memiliki ${existingKelas[targetKelas].length} data santri.`,
+      });
+    }
+
+    const initialPertemuan: SantriNilai["nilai_pertemuan"] = {};
+    for (let i = 1; i <= pTotal; i++) {
+      initialPertemuan[String(i)] = { nilai: null, komentar: "" };
+    }
+
+    const newRows: SantriNilai[] = roster.map((r) => ({
+      no: r.no,
+      no_induk: r.no_induk,
+      nama: r.nama,
+      username: r.username,
+      backup_id: r.backup_id,
+      chat_id: r.chat_id,
+      nilai_pertemuan: JSON.parse(JSON.stringify(initialPertemuan)),
+      ujian: { uts_quiz: null, uts_praktik: null, uas_quiz: null },
+      uts_quiz: null,
+      uts_praktik: null,
+      uas_quiz: null,
+      uas_praktik: null,
+      "rata-rata": null,
+      huruf: null,
+      peringkat: null,
+    }));
+
+    if (existingKelas) {
+      existingKelas[targetKelas] = newRows;
+    } else {
+      m.kelas.push({ [targetKelas]: newRows });
+    }
+
+    syncSnapshotForMatkulKelas(db, m.matkul, targetKelas);
+    saveDb();
+    writeLog(
+      "NILAI_INIT_MATKUL",
+      `@${req.adminUser!.username} menginisialisasi roster ${m.matkul} (${targetKelas.toUpperCase()}): ${newRows.length} santri`,
+    );
+    res.json({
+      ok: true,
+      matkul: m.matkul,
+      kelasKey: targetKelas,
+      santriCount: newRows.length,
+      message: `Roster ${m.matkul} (${targetKelas.toUpperCase()}) siap dengan ${newRows.length} santri.`,
     });
   });
 
@@ -969,6 +1284,12 @@ export function createApiRouter() {
       return res.status(400).json({ ok: false, message: "Nilai harus di antara 0–100." });
     }
     const db = getDb();
+    if (!isMatkulAllowedForUser(db, req.adminUser!, String(matkul))) {
+      return res.status(403).json({
+        ok: false,
+        message: "Anda hanya dapat mengubah nilai mata kuliah yang Anda ampu (/matkulku).",
+      });
+    }
     const m = db.nilai.find((x) => x.matkul === matkul);
     let santri: SantriNilai | undefined;
     for (const ko of m?.kelas || []) {
@@ -980,6 +1301,7 @@ export function createApiRouter() {
     if (!santri) return res.status(404).json({ ok: false, message: "Santri tidak ditemukan." });
 
     const pKey = String(pertemuan);
+    if (!santri.nilai_pertemuan) santri.nilai_pertemuan = {};
     const lama = santri.nilai_pertemuan[pKey]?.nilai ?? null;
     santri.nilai_pertemuan[pKey] = { nilai: numNilai, komentar: String(komentar ?? "") };
     recalcAllNilai(db.nilai);
@@ -1153,20 +1475,8 @@ export function createApiRouter() {
 
   router.get("/matkulku", (req: AuthedRequest, res) => {
     const db = getDb();
-    const set = new Set<string>();
-    const liburKw = ["libur", "idul", "isra", "natal", "nyepi", "tahun baru", "uji kompetensi"];
-    for (const e of db.jadwal) {
-      for (const w of e.jadwal_mingguan || []) {
-        for (const h of w.jadwal_harian || []) {
-          if (h.mapel && h.mapel !== "-" && !liburKw.some((k) => h.mapel.toLowerCase().includes(k))) {
-            set.add(h.mapel);
-          }
-        }
-      }
-    }
-    for (const m of db.nilai) if (m.matkul) set.add(m.matkul);
     const uname = req.adminUser!.username.toLowerCase();
-    res.json({ ok: true, semuaMapel: [...set].sort(), ampu: db.matkulAmpu[uname] || [] });
+    res.json({ ok: true, semuaMapel: getAllMapelCatalog(db), ampu: db.matkulAmpu[uname] || [] });
   });
 
   router.post("/matkulku", (req: AuthedRequest, res) => {
@@ -2195,6 +2505,15 @@ export function createApiRouter() {
       return res.status(400).json({ ok: false, message: "Mata kuliah, kelas, dan file CSV wajib diisi." });
     }
 
+    const db = getDb();
+    if (!isMatkulAllowedForUser(db, req.adminUser!, targetMatkul)) {
+      return res.status(403).json({
+        ok: false,
+        message:
+          "Anda hanya dapat mengimpor nilai untuk mata kuliah yang Anda ampu. Tambahkan terlebih dahulu di daftar Mata Kuliah yang Diampu (/matkulku).",
+      });
+    }
+
     const { headers, rows } = parseCsvRows(csvText);
     if (!headers.length || !rows.length) {
       return res.status(400).json({ ok: false, message: "File CSV kosong atau format header tidak valid." });
@@ -2232,15 +2551,18 @@ export function createApiRouter() {
       }
     }
 
-    const db = getDb();
     let m = db.nilai.find((x) => x.matkul.toLowerCase() === targetMatkul.toLowerCase());
     if (!m) {
+      const maxP = pertemuanCols.reduce((mx, c) => Math.max(mx, Number(c.pKey) || 0), 0);
       m = {
         matkul: targetMatkul,
-        dosen: String(dosen || `@${req.adminUser!.username}`).trim(),
+        dosen: resolveDosenDisplayName(db, req.adminUser!, dosen),
+        ...(maxP > 0 ? { jumlah_pertemuan: Math.max(maxP, 14) } : {}),
         kelas: [{ [targetKelas]: [] }],
       };
       db.nilai.push(m);
+    } else if (dosen && String(dosen).trim() && !m.dosen) {
+      m.dosen = String(dosen).trim();
     }
 
     let arr: SantriNilai[] | undefined;
@@ -2264,22 +2586,33 @@ export function createApiRouter() {
       const nama = (row[colNama] || "").trim();
       if (!nama) continue;
 
-      const noInduk = colNoInduk ? (row[colNoInduk] || "").trim() : "";
-      const username = colUser ? (row[colUser] || "").replace(/^@/, "").trim() || null : null;
+      const noIndukRaw = colNoInduk ? (row[colNoInduk] || "").trim() : "";
+      const usernameRaw = colUser ? (row[colUser] || "").replace(/^@/, "").trim() || null : null;
       const noVal = colNo ? parseInt(row[colNo], 10) : NaN;
+
+      const matchedUser = findBotUserForCsvRow(db, {
+        noInduk: noIndukRaw,
+        username: usernameRaw,
+        nama,
+      });
+      const resolvedNoInduk = noIndukRaw || matchedUser?.no_induk || "";
+      const resolvedUsername = usernameRaw || matchedUser?.username || null;
 
       let santri = arr.find(
         (s) =>
-          (noInduk && s.no_induk === noInduk) ||
+          (resolvedNoInduk && s.no_induk === resolvedNoInduk) ||
+          (resolvedUsername && s.username && s.username.toLowerCase() === resolvedUsername.toLowerCase()) ||
           s.nama.toLowerCase() === nama.toLowerCase(),
       );
 
       if (!santri) {
         santri = {
           no: !isNaN(noVal) ? noVal : arr.length + 1,
-          no_induk: noInduk || `${Date.now().toString().slice(-6)}${i + 1}`,
+          no_induk: resolvedNoInduk || `${Date.now().toString().slice(-6)}${i + 1}`,
           nama,
-          username,
+          username: resolvedUsername,
+          backup_id: matchedUser ? ensureFallbackIdentity(matchedUser) : null,
+          chat_id: matchedUser?.id || null,
           nilai_pertemuan: {},
           uts_quiz: null,
           uts_praktik: null,
@@ -2289,11 +2622,14 @@ export function createApiRouter() {
         arr.push(santri);
         addedCount++;
       } else {
-        if (username) santri.username = username;
+        if (resolvedUsername) santri.username = resolvedUsername;
+        if (!santri.backup_id && matchedUser) santri.backup_id = ensureFallbackIdentity(matchedUser);
+        if (!santri.chat_id && matchedUser) santri.chat_id = matchedUser.id;
         if (!isNaN(noVal)) santri.no = noVal;
         updatedCount++;
       }
 
+      if (!santri.nilai_pertemuan) santri.nilai_pertemuan = {};
       const changedNotes: string[] = [];
       for (const pc of pertemuanCols) {
         const rawScore = (row[pc.header] || "").replace(",", ".").trim();
@@ -2353,7 +2689,7 @@ export function createApiRouter() {
 
     recalcAllNilai(db.nilai);
     if (!kirimNotif) {
-      db.snapshotNilai = JSON.parse(JSON.stringify(db.nilai));
+      syncSnapshotForMatkulKelas(db, m.matkul, targetKelas);
     }
     saveDb();
     writeLog(
