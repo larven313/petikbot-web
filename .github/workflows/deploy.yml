@@ -79,9 +79,9 @@ jobs:
             mkdir -p "\$APP_DIR"
           EOF
 
-          # Kirim source code (aman untuk repo private maupun folder yang sudah terisi)
+          # Kirim source code (aman untuk repo private maupun folder milik root dengan izin ACL)
           tar --exclude=".git" --exclude="node_modules" --exclude=".env" --exclude=".env.*" --exclude="dist" --exclude="bot-data" -czf - . | \
-            ssh $SSH_OPTS "$VPS_USER@$VPS_HOST" "APP_DIR=\"$VPS_APP_DIR\"; [ -z \"\$APP_DIR\" ] && APP_DIR=\"\$HOME/petik-web\"; APP_DIR=\"\${APP_DIR/#\~/\$HOME}\"; tar -xzf - -C \"\$APP_DIR\""
+            ssh $SSH_OPTS "$VPS_USER@$VPS_HOST" "APP_DIR=\"$VPS_APP_DIR\"; [ -z \"\$APP_DIR\" ] && APP_DIR=\"\$HOME/petik-web\"; APP_DIR=\"\${APP_DIR/#\~/\$HOME}\"; tar --no-overwrite-dir -m --no-same-owner --no-same-permissions -xzf - -C \"\$APP_DIR\""
 
           ssh $SSH_OPTS "$VPS_USER@$VPS_HOST" bash -s <<EOF
             set -e
