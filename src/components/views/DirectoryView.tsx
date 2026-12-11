@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Plus, Trash2, Search, Upload, Bell, BellOff, UserPlus, Link2, AtSign } from "lucide-react";
+import { Plus, Trash2, Search, Upload, Bell, BellOff, UserPlus, Link2, AtSign, RefreshCw } from "lucide-react";
 import { apiFetch, formatDateWib } from "../../lib/api";
 import { CsvImportModal } from "../CsvImportModal";
 import { Modal } from "../Modal";
@@ -39,6 +39,7 @@ export function DirectoryView({
   const [loading, setLoading] = useState(true);
   const [csvModalOpen, setCsvModalOpen] = useState(false);
   const [sendingBulk, setSendingBulk] = useState(false);
+  const [syncingNilai, setSyncingNilai] = useState(false);
 
   const [simModalOpen, setSimModalOpen] = useState(false);
   const [simForm, setSimForm] = useState({
@@ -165,6 +166,24 @@ export function DirectoryView({
       onToast(err instanceof Error ? err.message : "Gagal mengirim pengingat", "err");
     } finally {
       setSendingBulk(false);
+    }
+  }
+
+  async function handleSyncNilaiUsernames() {
+    setSyncingNilai(true);
+    try {
+      const res = await apiFetch<{
+        ok: boolean;
+        syncedRows: number;
+        updatedUsernames: number;
+        message: string;
+      }>("/api/users/sync-nilai", { method: "POST" });
+      onToast(res.message);
+      loadData();
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "Gagal menyinkronkan username nilai", "err");
+    } finally {
+      setSyncingNilai(false);
     }
   }
 
@@ -383,6 +402,15 @@ export function DirectoryView({
             >
               <Bell className="h-3.5 w-3.5" />
               <span>{sendingBulk ? "Mengirim..." : `Kirim Pengingat (${activeReminderCount})`}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleSyncNilaiUsernames}
+              disabled={syncingNilai}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${syncingNilai ? "animate-spin" : ""}`} />
+              <span>{syncingNilai ? "Menyinkronkan..." : "Sinkronkan Nilai"}</span>
             </button>
             <button
               type="button"
@@ -794,7 +822,7 @@ export function DirectoryView({
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
               >
                 {santriNilaiOptions.map((s) => (
-                  <option key={s.no_induk} value={s.no_induk}>
+                  <option key={`${s.no_induk}-${s.kelas}-${s.nama}`} value={s.no_induk}>
                     {s.nama} — {s.kelas.toUpperCase()} (NIM {s.no_induk})
                   </option>
                 ))}

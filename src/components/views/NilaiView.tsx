@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { FileSpreadsheet, MessageSquare, Plus, Trash2, Upload, Users } from "lucide-react";
+import { FileSpreadsheet, MessageSquare, Plus, RefreshCw, Trash2, Upload, Users } from "lucide-react";
 import { apiFetch } from "../../lib/api";
 import { Modal } from "../Modal";
 import { CsvImportModal } from "../CsvImportModal";
@@ -21,6 +21,7 @@ export function NilaiView({ onToast, refreshTick, readOnly = false }: NilaiViewP
   const [addMapel, setAddMapel] = useState("");
   const [loading, setLoading] = useState(true);
   const [initializingRoster, setInitializingRoster] = useState(false);
+  const [syncingUsernames, setSyncingUsernames] = useState(false);
   const [checkedNoInduk, setCheckedNoInduk] = useState<string[]>([]);
   const [csvModalOpen, setCsvModalOpen] = useState(false);
   const [csvTargetMatkul, setCsvTargetMatkul] = useState<string | undefined>(undefined);
@@ -282,6 +283,21 @@ export function NilaiView({ onToast, refreshTick, readOnly = false }: NilaiViewP
     }
   }
 
+  async function handleSyncUsernames() {
+    setSyncingUsernames(true);
+    try {
+      const res = await apiFetch<{ ok: boolean; message: string }>("/api/users/sync-nilai", {
+        method: "POST",
+      });
+      onToast(res.message);
+      await loadData({ matkul: activeMatkulName, kelasKey: activeKelasKey });
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "Gagal menyinkronkan username", "err");
+    } finally {
+      setSyncingUsernames(false);
+    }
+  }
+
   async function handleSaveNilai() {
     if (!editModal) return;
     try {
@@ -538,6 +554,15 @@ export function NilaiView({ onToast, refreshTick, readOnly = false }: NilaiViewP
                   Bersihkan ({selectedInView.length})
                 </button>
               )}
+              <button
+                type="button"
+                disabled={syncingUsernames}
+                onClick={handleSyncUsernames}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${syncingUsernames ? "animate-spin" : ""}`} />
+                <span>{syncingUsernames ? "Menyinkronkan..." : "Sinkronkan Username"}</span>
+              </button>
               <button
                 type="button"
                 onClick={() => openCsvFor(activeMatkulName, activeKelasKey)}

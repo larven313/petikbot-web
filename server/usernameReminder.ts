@@ -1,6 +1,222 @@
 import { getDb, saveDb, todayWibKey, writeLog } from "./store";
 import { dispatchTelegramMessage, isLiveTelegramConfigured } from "./telegram";
-import type { BotUser, TelegramOutboxButton } from "./types";
+import type { BotDatabase, BotUser, SantriNilai, TelegramOutboxButton } from "./types";
+
+function compactAlphaNum(val: string | null | undefined): string {
+  return String(val || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+}
+
+function tokenizeNameParts(val: string | null | undefined): string[] {
+  return String(val || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .map((t) => t.trim())
+    .filter(
+      (t) =>
+        t.length >= 2 &&
+        !/^\d+$/.test(t) &&
+        t !== "m" &&
+        t !== "muhammad" &&
+        t !== "mohamad" &&
+        t !== "mochamad" &&
+        t !== "al",
+    );
+}
+
+function normalizePhoneticToken(token: string): string {
+  return token
+    .replace(/ph/g, "f")
+    .replace(/p/g, "f")
+    .replace(/(.)\1+/g, "$1");
+}
+
+export function findBestBotUserForSantri(
+  db: Pick<BotDatabase, "users" | "admins">,
+  santri: {
+    chat_id?: number | null;
+    no_induk?: string | null;
+    backup_id?: string | null;
+    username?: string | null;
+    nama?: string | null;
+  },
+): BotUser | undefined {
+  // 1. Exact chat_id
+  if (santri.chat_id) {
+    const byId = db.users.find((u) => u.id === santri.chat_id);
+    if (byId) return byId;
+  }
+
+  // 2. Exact no_induk
+  const cleanNoInduk = String(santri.no_induk || "").trim();
+  if (cleanNoInduk) {
+    const byNoInduk = db.users.find((u) => u.no_induk && u.no_induk === cleanNoInduk);
+    if (byNoInduk) return byNoInduk;
+  }
+
+  // 3. Exact backup_id
+  const cleanBackup = String(santri.backup_id || "").trim().toLowerCase();
+  if (cleanBackup) {
+    const byBackup = db.users.find(
+      (u) => (u.backup_id || `ptk_${u.id}`).toLowerCase() === cleanBackup,
+    );
+    if (byBackup) return byBackup;
+  }
+
+  // 4. Exact username
+  const cleanUname = String(santri.username || "").replace(/^@/, "").trim().toLowerCase();
+  if (cleanUname) {
+    const byUname = db.users.find(
+      (u) => u.username && u.username.toLowerCase() === cleanUname,
+    );
+    if (byUname) return byUname;
+  }
+
+  // 5. Name & Telegram-handle matching (skip users bound to a DIFFERENT no_induk)
+  const rawNama = String(santri.nama || "").trim();
+  if (!rawNama) return undefined;
+  const compactNama = compactAlphaNum(rawNama);
+  const adminSet = new Set((db.admins || []).map((a) => a.username.toLowerCase()));
+  const eligibleUsers = db.users.filter((u) => {
+    if (u.username && adminSet.has(u.username.toLowerCase())) return false;
+    if (cleanNoInduk && u.no_induk && u.no_induk !== cleanNoInduk) return false;
+    return true;
+  });
+
+  // 5a. Exact compact full-name or handle match
+  const compactMatches = eligibleUsers.filter((u) => {
+    const uCompactName = compactAlphaNum(getUserDisplayName(u));
+    const uCompactHandle = compactAlphaNum(u.username);
+    if (uCompactName && uCompactName === compactNama) return true;
+    if (
+      uCompactHandle &&
+      compactNama.length >= 6 &&
+      (uCompactHandle === compactNama || uCompactHandle.includes(compactNama))
+    ) {
+      return true;
+    }
+    return false;
+  });
+  if (compactMatches.length === 1) return compactMatches[0];
+
+  // 5b. Scored token & handle fallback match
+  const sTokens = tokenizeNameParts(rawNama);
+  if (sTokens.length > 0) {
+    const scored: Array<{ user: BotUser; score: number }> = [];
+
+    for (const u of eligibleUsers) {
+      const uName = getUserDisplayName(u);
+      const uTokens = tokenizeNameParts(uName);
+      let score = 0;
+
+      if (uTokens.length > 0) {
+        let matchedCount = 0;
+        let tokScore = 0;
+        for (const ut of uTokens) {
+          let bestTok = 0;
+          for (const st of sTokens) {
+            if (st === ut) {
+              bestTok = Math.max(bestTok, 10);
+            } else if (ut.length >= 3 && st.startsWith(ut)) {
+              bestTok = Math.max(bestTok, 6);
+            } else if (st.length >= 4 && ut.startsWith(st)) {
+              bestTok = Math.max(bestTok, 5);
+            }
+          }
+          if (bestTok > 0) {
+            matchedCount++;
+            tokScore += bestTok;
+          }
+        }
+        if (matchedCount === uTokens.length) {
+          score = tokScore;
+        }
+      }
+
+      // Single-word nickname / handle phonetic fallback (e.g. "patih" / "@fatehh_00" -> "Alfatih")
+      if (score === 0 && uTokens.length <= 1) {
+        const handleBase = String(u.username || "")
+          .replace(/[_.\d]+/g, " ")
+          .trim();
+        const candidates = [...new Set([...uTokens, ...tokenizeNameParts(handleBase)])];
+        for (const ct of candidates) {
+          if (ct.length < 4) continue;
+          const ctNorm = normalizePhoneticToken(ct);
+          const ctLoose = ctNorm.replace(/[ei]/g, "a");
+          if (
+            sTokens.some((st) => {
+              const stNorm = normalizePhoneticToken(st);
+              const stLoose = stNorm.replace(/[ei]/g, "a");
+              return stNorm.includes(ctNorm) || stLoose.includes(ctLoose);
+            })
+          ) {
+            score = Math.max(score, 8);
+          }
+        }
+      }
+
+      if (score >= 8) {
+        scored.push({ user: u, score });
+      }
+    }
+
+    scored.sort((a, b) => b.score - a.score);
+    if (scored.length === 1 || (scored.length > 1 && scored[0].score > scored[1].score)) {
+      return scored[0].user;
+    }
+  }
+
+  return undefined;
+}
+
+export function syncNilaiUsernamesFromUsers(opts?: { save?: boolean }): {
+  syncedRows: number;
+  updatedUsernames: number;
+} {
+  const db = getDb();
+  let syncedRows = 0;
+  let updatedUsernames = 0;
+
+  const syncList = (list: typeof db.nilai, trackStats: boolean) => {
+    for (const m of list) {
+      for (const ko of m.kelas || []) {
+        for (const arr of Object.values(ko)) {
+          if (!Array.isArray(arr)) continue;
+          for (const s of arr as SantriNilai[]) {
+            const matched = findBestBotUserForSantri(db, s);
+            if (!matched) continue;
+            const backupId = ensureFallbackIdentity(matched);
+            const targetUsername = matched.username || null;
+            const prevUsername = s.username || null;
+            const changed =
+              s.chat_id !== matched.id ||
+              (s.backup_id || null) !== backupId ||
+              prevUsername !== targetUsername;
+            if (changed) {
+              s.chat_id = matched.id;
+              s.backup_id = backupId;
+              s.username = targetUsername;
+              if (trackStats) {
+                syncedRows++;
+                if (prevUsername !== targetUsername) updatedUsernames++;
+              }
+            }
+          }
+        }
+      }
+    }
+  };
+
+  syncList(db.nilai, true);
+  syncList(db.snapshotNilai, false);
+
+  if (opts?.save && syncedRows > 0) {
+    saveDb();
+  }
+  return { syncedRows, updatedUsernames };
+}
 
 export function getUserDisplayName(user: Pick<BotUser, "first_name" | "last_name" | "backup_id" | "username" | "id">): string {
   const full = [user.first_name, user.last_name].filter(Boolean).join(" ").trim();
@@ -255,17 +471,19 @@ export async function assignUsernameAndSync(
   }
 
   const backupId = ensureFallbackIdentity(user);
+  const oldUsername = user.username ? user.username.toLowerCase() : null;
   user.username = clean;
   if (user.usernameReminder) {
     user.usernameReminder.enabled = false;
   }
 
-  // Sync username across poin, nilai, presensi, klaim, assesmen where chat_id or backup_id matches
+  // Sync username across poin, nilai, snapshotNilai, presensi, klaim, assesmen
   for (const p of db.poin) {
     if (
       p.chat_id === user.id ||
       (p.backup_id && p.backup_id.toLowerCase() === backupId.toLowerCase()) ||
-      p.username.toLowerCase() === backupId.toLowerCase()
+      p.username.toLowerCase() === backupId.toLowerCase() ||
+      (oldUsername && p.username.toLowerCase() === oldUsername)
     ) {
       p.username = clean;
       p.chat_id = user.id;
@@ -273,20 +491,23 @@ export async function assignUsernameAndSync(
     }
   }
 
-  for (const m of db.nilai) {
-    for (const ko of m.kelas || []) {
-      for (const arr of Object.values(ko)) {
-        if (!Array.isArray(arr)) continue;
-        for (const s of arr) {
-          if (
-            s.chat_id === user.id ||
-            (s.backup_id && s.backup_id.toLowerCase() === backupId.toLowerCase()) ||
-            (s.username && s.username.toLowerCase() === backupId.toLowerCase()) ||
-            (user.no_induk && s.no_induk === user.no_induk)
-          ) {
-            s.username = clean;
-            s.chat_id = user.id;
-            s.backup_id = backupId;
+  for (const list of [db.nilai, db.snapshotNilai]) {
+    for (const m of list) {
+      for (const ko of m.kelas || []) {
+        for (const arr of Object.values(ko)) {
+          if (!Array.isArray(arr)) continue;
+          for (const s of arr) {
+            if (
+              s.chat_id === user.id ||
+              (s.backup_id && s.backup_id.toLowerCase() === backupId.toLowerCase()) ||
+              (s.username && s.username.toLowerCase() === backupId.toLowerCase()) ||
+              (oldUsername && s.username && s.username.toLowerCase() === oldUsername) ||
+              (user.no_induk && s.no_induk === user.no_induk)
+            ) {
+              s.username = clean;
+              s.chat_id = user.id;
+              s.backup_id = backupId;
+            }
           }
         }
       }
@@ -298,7 +519,8 @@ export async function assignUsernameAndSync(
       if (
         entri.chat_id === user.id ||
         (entri.backup_id && entri.backup_id.toLowerCase() === backupId.toLowerCase()) ||
-        entri.username.toLowerCase() === backupId.toLowerCase()
+        entri.username.toLowerCase() === backupId.toLowerCase() ||
+        (oldUsername && entri.username.toLowerCase() === oldUsername)
       ) {
         entri.username = clean;
         entri.chat_id = user.id;
@@ -311,7 +533,8 @@ export async function assignUsernameAndSync(
     if (
       klm.chat_id === user.id ||
       (klm.backup_id && klm.backup_id.toLowerCase() === backupId.toLowerCase()) ||
-      klm.username.toLowerCase() === backupId.toLowerCase()
+      klm.username.toLowerCase() === backupId.toLowerCase() ||
+      (oldUsername && klm.username.toLowerCase() === oldUsername)
     ) {
       klm.username = clean;
       klm.chat_id = user.id;
@@ -324,7 +547,8 @@ export async function assignUsernameAndSync(
       if (
         ps.chat_id === user.id ||
         (ps.backup_id && ps.backup_id.toLowerCase() === backupId.toLowerCase()) ||
-        (ps.username && ps.username.toLowerCase() === backupId.toLowerCase())
+        (ps.username && ps.username.toLowerCase() === backupId.toLowerCase()) ||
+        (oldUsername && ps.username && ps.username.toLowerCase() === oldUsername)
       ) {
         ps.username = clean;
         ps.chat_id = user.id;
@@ -332,6 +556,8 @@ export async function assignUsernameAndSync(
       }
     }
   }
+
+  syncNilaiUsernamesFromUsers({ save: false });
 
   saveDb();
   writeLog(
@@ -362,17 +588,19 @@ export function linkUserToSantriNilai(userId: number, noInduk: string, by = "adm
   let matchedName = "";
   let updatedCount = 0;
 
-  for (const m of db.nilai) {
-    for (const ko of m.kelas || []) {
-      for (const arr of Object.values(ko)) {
-        if (!Array.isArray(arr)) continue;
-        for (const s of arr) {
-          if (s.no_induk === noInduk) {
-            s.chat_id = user.id;
-            s.backup_id = backupId;
-            if (user.username) s.username = user.username;
-            matchedName = s.nama;
-            updatedCount++;
+  for (const list of [db.nilai, db.snapshotNilai]) {
+    for (const m of list) {
+      for (const ko of m.kelas || []) {
+        for (const arr of Object.values(ko)) {
+          if (!Array.isArray(arr)) continue;
+          for (const s of arr) {
+            if (s.no_induk === noInduk) {
+              s.chat_id = user.id;
+              s.backup_id = backupId;
+              s.username = user.username || null;
+              if (!matchedName) matchedName = s.nama;
+              if (list === db.nilai) updatedCount++;
+            }
           }
         }
       }
@@ -434,10 +662,12 @@ export async function registerOrSyncTelegramUser(from: {
     if (user.username !== clean) {
       await assignUsernameAndSync(user.id, clean, "telegram_start");
     } else {
+      syncNilaiUsernamesFromUsers({ save: false });
       saveDb();
     }
   } else {
     user.username = undefined;
+    syncNilaiUsernamesFromUsers({ save: false });
     saveDb();
     if (user.usernameReminder?.enabled !== false) {
       await sendUsernameReminderToUser(user, { force: isNew, triggeredBy: "telegram_start" });

@@ -39,6 +39,7 @@ import {
   assignUsernameAndSync,
   dismissUsernameReminder,
   ensureFallbackIdentity,
+  findBestBotUserForSantri,
   findBotUserByIdentifier,
   formatTelegramMention,
   getCanonicalHandle,
@@ -48,6 +49,7 @@ import {
   restoreUsernameReminder,
   runDailyUsernameReminders,
   sendUsernameReminderToUser,
+  syncNilaiUsernamesFromUsers,
 } from "./usernameReminder";
 import type { NotifMode, PresensiStatus, SantriNilai } from "./types";
 
@@ -197,13 +199,10 @@ function findBotUserForCsvRow(
   db: ReturnType<typeof getDb>,
   opts: { noInduk?: string; username?: string | null; nama: string },
 ) {
-  const normName = opts.nama.trim().toLowerCase();
-  const cleanUser = opts.username?.replace(/^@/, "").trim().toLowerCase();
-  return db.users.find((u) => {
-    if (opts.noInduk && u.no_induk && u.no_induk === opts.noInduk) return true;
-    if (cleanUser && u.username && u.username.toLowerCase() === cleanUser) return true;
-    if (normName && getUserDisplayName(u).trim().toLowerCase() === normName) return true;
-    return false;
+  return findBestBotUserForSantri(db, {
+    no_induk: opts.noInduk,
+    username: opts.username,
+    nama: opts.nama,
   });
 }
 
@@ -1122,6 +1121,7 @@ export function createApiRouter() {
 
   /* ── 2. AKADEMIK, NILAI & MATKULKU ── */
   router.get("/nilai", (req: AuthedRequest, res) => {
+    syncNilaiUsernamesFromUsers({ save: true });
     const db = getDb();
     const uname = req.adminUser!.username.toLowerCase();
     const kelasTersedia = [...new Set(["ppw", "ppm", "psj", ...getKelasTersedia()])];
@@ -2262,6 +2262,7 @@ export function createApiRouter() {
 
   /* ── 9. SANTRI, JURUSAN, IDENTITAS CADANGAN, ADMIN & JADWAL ── */
   router.get("/users", (_req, res) => {
+    syncNilaiUsernamesFromUsers({ save: true });
     const db = getDb();
     for (const u of db.users) ensureFallbackIdentity(u);
     const santriNilaiMap = new Map<string, { no_induk: string; nama: string; kelas: string; username: string | null; chat_id: number | null }>();
@@ -2270,8 +2271,9 @@ export function createApiRouter() {
         for (const [kelasKey, arr] of Object.entries(ko)) {
           if (!Array.isArray(arr)) continue;
           for (const s of arr) {
-            if (!santriNilaiMap.has(s.no_induk)) {
-              santriNilaiMap.set(s.no_induk, {
+            const key = `${s.no_induk || ""}::${s.nama.toLowerCase()}`;
+            if (!santriNilaiMap.has(key)) {
+              santriNilaiMap.set(key, {
                 no_induk: s.no_induk,
                 nama: s.nama,
                 kelas: kelasKey,
@@ -2290,6 +2292,25 @@ export function createApiRouter() {
       jurusanMap: KELAS_KE_JURUSAN,
       settings: db.settings || { dailyUsernameReminderEnabled: true },
       santriNilaiOptions: [...santriNilaiMap.values()].sort((a, b) => a.nama.localeCompare(b.nama)),
+    });
+  });
+
+  router.post("/users/sync-nilai", (req: AuthedRequest, res) => {
+    const { syncedRows, updatedUsernames } = syncNilaiUsernamesFromUsers({ save: true });
+    if (syncedRows > 0) {
+      writeLog(
+        "SYNC_NILAI_USERNAME",
+        `@${req.adminUser!.username} menyinkronkan identitas & username nilai (${syncedRows} baris, ${updatedUsernames} username diperbarui)`,
+      );
+    }
+    res.json({
+      ok: true,
+      syncedRows,
+      updatedUsernames,
+      message:
+        syncedRows > 0
+          ? `Sinkronisasi selesai: ${syncedRows} baris nilai disinkronkan (${updatedUsernames} username diperbarui dari data santri Telegram).`
+          : "Seluruh username & identitas nilai sudah sinkron dengan data santri.",
     });
   });
 
@@ -2746,7 +2767,7 @@ export function createApiRouter() {
         nama,
       });
       const resolvedNoInduk = noIndukRaw || matchedUser?.no_induk || "";
-      const resolvedUsername = usernameRaw || matchedUser?.username || null;
+      const resolvedUsername = matchedUser?.username || usernameRaw || null;
 
       let santri = arr.find(
         (s) =>
@@ -2772,9 +2793,13 @@ export function createApiRouter() {
         arr.push(santri);
         addedCount++;
       } else {
-        if (resolvedUsername) santri.username = resolvedUsername;
-        if (!santri.backup_id && matchedUser) santri.backup_id = ensureFallbackIdentity(matchedUser);
-        if (!santri.chat_id && matchedUser) santri.chat_id = matchedUser.id;
+        if (matchedUser) {
+          santri.chat_id = matchedUser.id;
+          santri.backup_id = ensureFallbackIdentity(matchedUser);
+          santri.username = matchedUser.username || usernameRaw || null;
+        } else if (resolvedUsername) {
+          santri.username = resolvedUsername;
+        }
         if (!isNaN(noVal)) santri.no = noVal;
         updatedCount++;
       }
