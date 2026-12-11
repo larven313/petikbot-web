@@ -1,0 +1,19 @@
+[
+  {
+    "id": -1001982341,
+    "title": "Grup Kelas PPL - Pemrograman Web",
+    "type": "supergroup",
+    "jurusan": "PPL - Peminatan Pemrograman Web"
+  },
+  {
+    "id": -1001982342,
+    "title": "Grup Kelas PPL - Pemrograman Mobile",
+    "type": "supergroup",
+    "jurusan": "PPL - Peminatan Pemrograman Mobile"
+  },
+  {
+    "id": -1001982343,
+    "title": "Grup Santri PeTIK Angkatan 2026",
+    "type": "supergroup"
+  }
+]

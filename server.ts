@@ -1,0 +1,234 @@
+import "dotenv/config";
+import express from "express";
+import path from "path";
+import fs from "fs";
+import { fileURLToPath } from "url";
+import {
+  COOKIE_NAME,
+  SESSION_TTL_MS,
+  requestOtp,
+  verifyOtp,
+  getSessionUser,
+  requireAuth,
+} from "./server/auth";
+import { createApiRouter } from "./server/routes";
+import { getDb, saveDb, writeLog } from "./server/store";
+import { answerTelegramCallbackQuery, dispatchTelegramMessage } from "./server/telegram";
+import {
+  assignUsernameAndSync,
+  dismissUsernameReminder,
+  registerOrSyncTelegramUser,
+  runDailyUsernameReminders,
+} from "./server/usernameReminder";
+import { recordError } from "./server/errorLogger";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PORT = Number(process.env.PORT || process.env.WEB_PORT) || 3000;
+
+process.on("uncaughtException", (err) => {
+  console.error("Uncaught exception:", err);
+  recordError({
+    source: "server",
+    severity: "critical",
+    code: "UNCAUGHT_EXCEPTION",
+    message: err.message || "Uncaught exception",
+    stack: err.stack,
+  });
+});
+
+process.on("unhandledRejection", (reason) => {
+  console.error("Unhandled rejection:", reason);
+  recordError({
+    source: "server",
+    severity: "error",
+    code: "UNHANDLED_REJECTION",
+    message: reason instanceof Error ? reason.message : String(reason || "Unhandled promise rejection"),
+    stack: reason instanceof Error ? reason.stack : undefined,
+  });
+});
+
+async function startServer() {
+  const app = express();
+  app.set("trust proxy", 1);
+  app.use(express.json({ limit: "12mb" }));
+
+  // Auth routes (OTP via Telegram)
+  app.post("/api/auth/request-otp", async (req, res) => {
+    const result = await requestOtp(req.body?.username);
+    res.status(result.ok ? 200 : result.status || 400).json(result);
+  });
+
+  app.post("/api/auth/verify-otp", (req, res) => {
+    const result = verifyOtp(req.body?.username, req.body?.code);
+    if (!result.ok) {
+      return res.status(result.status || 400).json(result);
+    }
+
+    const isHttps = req.secure || req.headers["x-forwarded-proto"] === "https";
+    res.cookie(COOKIE_NAME, result.token, {
+      httpOnly: true,
+      sameSite: isHttps ? "none" : "lax",
+      secure: isHttps,
+      maxAge: SESSION_TTL_MS,
+      path: "/",
+    });
+
+    res.json({ ok: true, user: result.user });
+  });
+
+  app.post("/api/auth/logout", (req, res) => {
+    const isHttps = req.secure || req.headers["x-forwarded-proto"] === "https";
+    res.clearCookie(COOKIE_NAME, {
+      path: "/",
+      sameSite: isHttps ? "none" : "lax",
+      secure: isHttps,
+    });
+    res.json({ ok: true });
+  });
+
+  app.get("/api/auth/me", (req, res) => {
+    const user = getSessionUser(req);
+    if (!user) return res.status(401).json({ ok: false });
+    res.json({ ok: true, user });
+  });
+
+  // Telegram Webhook handler for /start and inline keyboard callbacks (uname_dismiss / uname_check)
+  app.post("/api/telegram/webhook", async (req, res) => {
+    const secretHeader = req.headers["x-telegram-bot-api-secret-token"];
+    const expectedSecret = (process.env.TELEGRAM_WEBHOOK_SECRET || "").trim();
+    if (expectedSecret && secretHeader !== expectedSecret) {
+      return res.status(403).json({ ok: false });
+    }
+
+    const update = req.body || {};
+    try {
+      if (update.message?.from && typeof update.message.text === "string" && update.message.text.startsWith("/start")) {
+        await registerOrSyncTelegramUser({
+          id: Number(update.message.from.id),
+          first_name: String(update.message.from.first_name || "Santri"),
+          last_name: update.message.from.last_name,
+          username: update.message.from.username,
+        });
+      }
+
+      if (update.callback_query) {
+        const cq = update.callback_query;
+        const data = String(cq.data || "");
+        const from = cq.from || {};
+        const targetId = Number(data.split(":")[1] || from.id);
+
+        if (data.startsWith("uname_dismiss:")) {
+          await dismissUsernameReminder(targetId, "telegram_button");
+          await answerTelegramCallbackQuery(cq.id, "Notifikasi harian dihentikan.");
+        } else if (data.startsWith("uname_check:")) {
+          if (from.username) {
+            await assignUsernameAndSync(targetId, String(from.username), "telegram_button");
+            await answerTelegramCallbackQuery(cq.id, `Username @${from.username} terhubung!`);
+          } else {
+            await answerTelegramCallbackQuery(cq.id, "Username belum terdeteksi di profil Telegram kamu.");
+            await dispatchTelegramMessage({
+              chatId: targetId,
+              targetLabel: `ID: ${targetId}`,
+              type: "notif",
+              text:
+                `ℹ️ <b>Username Telegram belum terdeteksi.</b>\n\n` +
+                `Silakan buka <b>Pengaturan Telegram → Edit Profil → Username</b>, isi username publik kamu, lalu tekan tombol <b>Saya Sudah Buat Username</b> lagi.`,
+              userId: targetId,
+            });
+          }
+        }
+      }
+    } catch (err) {
+      console.error("Telegram webhook error:", err);
+    }
+
+    res.json({ ok: true });
+  });
+
+  // Protected API routes
+  app.use("/api", requireAuth, createApiRouter());
+
+  // Global Express error handler — records all unhandled API errors to error_logs.json
+  app.use((err: Error, req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    console.error("API error:", err);
+    recordError({
+      source: "server",
+      severity: "error",
+      code: "EXPRESS_ROUTE_ERROR",
+      route: req.originalUrl || req.path,
+      method: req.method,
+      message: err?.message || "Internal server error",
+      stack: err?.stack,
+    });
+    if (!res.headersSent) {
+      res.status(500).json({ ok: false, message: err?.message || "Terjadi kesalahan internal server." });
+    }
+  });
+
+  // Background scheduled broadcast runner (checks every 30s)
+  setInterval(async () => {
+    const db = getDb();
+    const now = Date.now();
+    const due = db.broadcastQueue.filter((item) => item.waktu <= now);
+    if (!due.length) return;
+
+    db.broadcastQueue = db.broadcastQueue.filter((item) => item.waktu > now);
+    saveDb();
+
+    for (const job of due) {
+      let targets: Array<{ id: number; label: string }> = [];
+      if (job.target === "users") targets = db.users.map((u) => ({ id: u.id, label: u.username ? `@${u.username}` : `${u.first_name} (${u.backup_id || `ptk_${u.id}`})` }));
+      else if (job.target === "groups") targets = db.groups.map((g) => ({ id: g.id, label: g.title }));
+      else if (job.target === "user_id") targets = db.users.filter((u) => u.id === job.targetId).map((u) => ({ id: u.id, label: u.username ? `@${u.username}` : `${u.first_name} (${u.backup_id || `ptk_${u.id}`})` }));
+      else if (job.target === "group_id") targets = db.groups.filter((g) => g.id === job.targetId).map((g) => ({ id: g.id, label: g.title }));
+      else targets = [...db.users.map((u) => ({ id: u.id, label: u.username ? `@${u.username}` : `${u.first_name} (${u.backup_id || `ptk_${u.id}`})` })), ...db.groups.map((g) => ({ id: g.id, label: g.title }))];
+
+      for (const t of targets) {
+        await dispatchTelegramMessage({
+          chatId: t.id,
+          targetLabel: t.label,
+          type: "broadcast",
+          text: job.konten.text,
+        });
+      }
+      writeLog("BROADCAST_TERJADWAL", `Broadcast terjadwal oleh @${job.createdBy} ke ${job.label} selesai (${targets.length} target)`);
+    }
+  }, 30000);
+
+  // Daily username reminder scheduler (checks every 60s, sends once per WIB day per eligible user)
+  const checkDailyReminders = async () => {
+    const db = getDb();
+    if (db.settings?.dailyUsernameReminderEnabled === false) return;
+    await runDailyUsernameReminders({ triggeredBy: "jadwal_harian" });
+  };
+  setTimeout(() => {
+    checkDailyReminders().catch((err) => console.error("Daily reminder boot check failed:", err));
+  }, 4000);
+  setInterval(() => {
+    checkDailyReminders().catch((err) => console.error("Daily reminder check failed:", err));
+  }, 60000);
+
+  // Vite dev middleware or static production files
+  const isProd = process.env.NODE_ENV === "production";
+  const distDir = path.resolve(__dirname, "dist");
+
+  if (!isProd || !fs.existsSync(distDir)) {
+    const { createServer: createViteServer } = await import("vite");
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: "spa",
+    });
+    app.use(vite.middlewares);
+  } else {
+    app.use(express.static(distDir));
+    app.get("/{*path}", (_req, res) => {
+      res.sendFile(path.join(distDir, "index.html"));
+    });
+  }
+
+  app.listen(PORT, "0.0.0.0", () => {
+    console.log(`PeTIK Bot Admin server running on http://0.0.0.0:${PORT}`);
+  });
+}
+
+startServer();

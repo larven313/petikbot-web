@@ -1,0 +1,378 @@
+[
+  {
+    "id": 100001,
+    "first_name": "Sukma",
+    "last_name": "Hidayatullah",
+    "username": "sukmax31",
+    "backup_id": "ptk_100001",
+    "city": "Depok",
+    "jurusan": "PPL - Peminatan Pemrograman Web",
+    "joinedAt": 1791775707636
+  },
+  {
+    "id": 200001,
+    "first_name": "Abdirahman",
+    "last_name": "Mustakim",
+    "username": "abdirahman_678",
+    "backup_id": "ptk_200001",
+    "no_induk": "2627002001",
+    "jurusan": "PPL - Peminatan Pemrograman Web",
+    "joinedAt": 1795750107636
+  },
+  {
+    "id": 200002,
+    "first_name": "Adwamussyukur",
+    "username": "Ujang_pendul",
+    "backup_id": "ptk_200002",
+    "no_induk": "2627002002",
+    "jurusan": "PPL - Peminatan Pemrograman Web",
+    "joinedAt": 1795750107636
+  },
+  {
+    "id": 200003,
+    "first_name": "Fadlu",
+    "last_name": "Rizal Haula Rosul",
+    "username": "fadlurizal",
+    "backup_id": "ptk_200003",
+    "no_induk": "2627002003",
+    "jurusan": "PPL - Peminatan Pemrograman Web",
+    "joinedAt": 1795750107636
+  },
+  {
+    "id": 6409410624,
+    "first_name": "Faiq",
+    "last_name": "Altafazqiilah",
+    "backup_id": "user_6409410624",
+    "no_induk": "2627002004",
+    "jurusan": "PPL - Peminatan Pemrograman Web",
+    "joinedAt": 1795750107636,
+    "usernameReminder": {
+      "enabled": true,
+      "dismissedAt": null,
+      "lastSentAt": 1796959708819,
+      "lastSentDateKey": "2026-12-11",
+      "totalSent": 1
+    }
+  },
+  {
+    "id": 200004,
+    "first_name": "Farras",
+    "last_name": "Dahyal Afkar",
+    "username": "HambaAllah4528",
+    "backup_id": "ptk_200004",
+    "no_induk": "2627002005",
+    "jurusan": "PPL - Peminatan Pemrograman Web",
+    "joinedAt": 1795750107636
+  },
+  {
+    "id": 200005,
+    "first_name": "Farrel",
+    "last_name": "Syafiq Aidawan",
+    "username": "FarrelSyafiq",
+    "backup_id": "ptk_200005",
+    "no_induk": "2627002006",
+    "jurusan": "PPL - Peminatan Pemrograman Web",
+    "joinedAt": 1795750107636
+  },
+  {
+    "id": 200006,
+    "first_name": "Fatir",
+    "last_name": "Ziada Ramadhan",
+    "username": "Fatir_Ziada",
+    "backup_id": "ptk_200006",
+    "no_induk": "2627002007",
+    "jurusan": "PPL - Peminatan Pemrograman Web",
+    "joinedAt": 1795750107636
+  },
+  {
+    "id": 200007,
+    "first_name": "Mochamad",
+    "last_name": "Rafif Saputra",
+    "username": "muhhammd_rafif",
+    "backup_id": "ptk_200007",
+    "no_induk": "2627002008",
+    "jurusan": "PPL - Peminatan Pemrograman Web",
+    "joinedAt": 1795750107636
+  },
+  {
+    "id": 200008,
+    "first_name": "Muhamad",
+    "last_name": "Pandan Huza",
+    "backup_id": "ptk_200008",
+    "no_induk": "2627002009",
+    "jurusan": "PPL - Peminatan Pemrograman Web",
+    "joinedAt": 1795750107636,
+    "usernameReminder": {
+      "enabled": true,
+      "dismissedAt": null,
+      "lastSentAt": null,
+      "lastSentDateKey": null,
+      "totalSent": 0
+    }
+  },
+  {
+    "id": 200009,
+    "first_name": "Muhammad",
+    "last_name": "Abyan Ali",
+    "username": "Pemburu_poin",
+    "backup_id": "ptk_200009",
+    "no_induk": "2627002010",
+    "jurusan": "PPL - Peminatan Pemrograman Web",
+    "joinedAt": 1795750107636
+  },
+  {
+    "id": 200010,
+    "first_name": "Muhammad",
+    "last_name": "Dani Hayyatullah",
+    "username": "danihayyate",
+    "backup_id": "ptk_200010",
+    "no_induk": "2627002011",
+    "jurusan": "PPL - Peminatan Pemrograman Web",
+    "joinedAt": 1795750107636
+  },
+  {
+    "id": 200011,
+    "first_name": "Muhammad",
+    "last_name": "Hasan Firmawan",
+    "username": "Hasanganteng20",
+    "backup_id": "ptk_200011",
+    "no_induk": "2627002012",
+    "jurusan": "PPL - Peminatan Pemrograman Web",
+    "joinedAt": 1795750107636
+  },
+  {
+    "id": 200012,
+    "first_name": "Muhammad",
+    "last_name": "Ibrahim Annaqiib",
+    "backup_id": "ptk_200012",
+    "no_induk": "2627002013",
+    "jurusan": "PPL - Peminatan Pemrograman Web",
+    "joinedAt": 1795750107636,
+    "usernameReminder": {
+      "enabled": true,
+      "dismissedAt": null,
+      "lastSentAt": null,
+      "lastSentDateKey": null,
+      "totalSent": 0
+    }
+  },
+  {
+    "id": 200013,
+    "first_name": "Muhammad",
+    "last_name": "Iqbal Abdullah",
+    "username": "leomadallah",
+    "backup_id": "ptk_200013",
+    "no_induk": "2627002014",
+    "jurusan": "PPL - Peminatan Pemrograman Web",
+    "joinedAt": 1795750107636
+  },
+  {
+    "id": 200014,
+    "first_name": "Muhammad",
+    "last_name": "Iqbal Jauhar Multazam",
+    "username": "iqbljamz",
+    "backup_id": "ptk_200014",
+    "no_induk": "2627002015",
+    "jurusan": "PPL - Peminatan Pemrograman Web",
+    "joinedAt": 1795750107636
+  },
+  {
+    "id": 200015,
+    "first_name": "Muhammad",
+    "last_name": "Maula Hafizh",
+    "username": "masjidtempatterbaik",
+    "backup_id": "ptk_200015",
+    "no_induk": "2627002016",
+    "jurusan": "PPL - Peminatan Pemrograman Web",
+    "joinedAt": 1795750107636
+  },
+  {
+    "id": 200016,
+    "first_name": "Muhammad",
+    "last_name": "Zakiyy Nurhidayat",
+    "username": "cikiyyyyyy",
+    "backup_id": "ptk_200016",
+    "no_induk": "2627002017",
+    "jurusan": "PPL - Peminatan Pemrograman Web",
+    "joinedAt": 1795750107636
+  },
+  {
+    "id": 200017,
+    "first_name": "Rasya",
+    "last_name": "Rahman",
+    "username": "abibsss",
+    "backup_id": "ptk_200017",
+    "no_induk": "2627002018",
+    "jurusan": "PPL - Peminatan Pemrograman Web",
+    "joinedAt": 1795750107636
+  },
+  {
+    "id": 200018,
+    "first_name": "Rizky",
+    "last_name": "Ramadhan Al Faruqi",
+    "username": "Violet_Evergarden_17",
+    "backup_id": "ptk_200018",
+    "no_induk": "2627002019",
+    "jurusan": "PPL - Peminatan Pemrograman Web",
+    "joinedAt": 1795750107636
+  },
+  {
+    "id": 200019,
+    "first_name": "Sulthan",
+    "last_name": "Malikussaleh",
+    "username": "Slthanaeee",
+    "backup_id": "ptk_200019",
+    "no_induk": "2627002020",
+    "jurusan": "PPL - Peminatan Pemrograman Web",
+    "joinedAt": 1795750107636
+  },
+  {
+    "id": 200039,
+    "first_name": "Hamid",
+    "last_name": "Hasbullah Hamid",
+    "username": "Hamidhasbullah",
+    "backup_id": "ptk_200039",
+    "no_induk": null,
+    "joinedAt": 1796354907636
+  },
+  {
+    "id": 200040,
+    "first_name": "Ibnu",
+    "last_name": "Azka Hilal Arsyad",
+    "username": "ibnuazkahilalarsyad",
+    "backup_id": "ptk_200040",
+    "no_induk": null,
+    "joinedAt": 1796354907636
+  },
+  {
+    "id": 200041,
+    "first_name": "IgorRayhanZufri",
+    "username": "NotFound40475",
+    "backup_id": "ptk_200041",
+    "no_induk": null,
+    "joinedAt": 1796354907636
+  },
+  {
+    "id": 200042,
+    "first_name": "KURNIAWAN",
+    "username": "krn_kerto",
+    "backup_id": "ptk_200042",
+    "no_induk": null,
+    "joinedAt": 1796354907636
+  },
+  {
+    "id": 200043,
+    "first_name": "Muhammad",
+    "last_name": "Zami",
+    "username": "Muhammad_Al_Ayyubi_Zami_Ramadhan",
+    "backup_id": "ptk_200043",
+    "no_induk": null,
+    "joinedAt": 1796354907636
+  },
+  {
+    "id": 200044,
+    "first_name": "Muhammad",
+    "last_name": "alfazari",
+    "username": "vasola147",
+    "backup_id": "ptk_200044",
+    "no_induk": null,
+    "joinedAt": 1796354907636
+  },
+  {
+    "id": 200045,
+    "first_name": "fatehh_00",
+    "username": "fatehh_00",
+    "backup_id": "ptk_200045",
+    "no_induk": null,
+    "joinedAt": 1796354907636
+  },
+  {
+    "id": 200046,
+    "first_name": "Muhammad",
+    "last_name": "Syafa'at Alfarij",
+    "username": "syaffuruuu",
+    "backup_id": "ptk_200046",
+    "no_induk": null,
+    "joinedAt": 1796354907636
+  },
+  {
+    "id": 200047,
+    "first_name": "M",
+    "last_name": "Fathir",
+    "username": "fathir_rizki",
+    "backup_id": "ptk_200047",
+    "no_induk": null,
+    "joinedAt": 1796354907636
+  },
+  {
+    "id": 200048,
+    "first_name": "Maulana",
+    "last_name": "Firzaki",
+    "username": "ascendantofhonor",
+    "backup_id": "ptk_200048",
+    "no_induk": null,
+    "joinedAt": 1796354907636
+  },
+  {
+    "id": 200049,
+    "first_name": "Falaq",
+    "last_name": "Ibadurrahman",
+    "username": "Falaq24",
+    "backup_id": "ptk_200049",
+    "no_induk": null,
+    "joinedAt": 1796354907636
+  },
+  {
+    "id": 200050,
+    "first_name": "Adli",
+    "last_name": "ray",
+    "username": "adliray",
+    "backup_id": "ptk_200050",
+    "no_induk": null,
+    "joinedAt": 1796354907636
+  },
+  {
+    "id": 200051,
+    "first_name": "Kira",
+    "last_name": "Yagami",
+    "username": "lawets",
+    "backup_id": "ptk_200051",
+    "no_induk": null,
+    "joinedAt": 1796354907636
+  },
+  {
+    "id": 200052,
+    "first_name": "Aby",
+    "last_name": "Zein Ahmad Al-Ghazy",
+    "username": "AbyZein",
+    "backup_id": "ptk_200052",
+    "no_induk": null,
+    "joinedAt": 1796354907636
+  },
+  {
+    "id": 200053,
+    "first_name": "L",
+    "last_name": "Liet",
+    "username": "lawvento",
+    "backup_id": "ptk_200053",
+    "no_induk": null,
+    "joinedAt": 1796354907636
+  },
+  {
+    "id": 200054,
+    "first_name": "zakiy",
+    "username": "Wahdahdeh",
+    "backup_id": "ptk_200054",
+    "no_induk": null,
+    "joinedAt": 1796354907636
+  },
+  {
+    "id": 200055,
+    "first_name": "Maula",
+    "last_name": "hafizh.",
+    "username": "sukorejoku",
+    "backup_id": "ptk_200055",
+    "no_induk": null,
+    "joinedAt": 1796354907636
+  }
+]

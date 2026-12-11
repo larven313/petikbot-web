@@ -1,0 +1,3226 @@
+{
+  "data": [
+    {
+      "matkul": "Algoritma Pemrograman",
+      "dosen": "Sukma Hidayatullah",
+      "jumlah_pertemuan": 14,
+      "kelas": [
+        {
+          "ppw": [
+            {
+              "no": 1,
+              "no_induk": "2627002001",
+              "nama": "Abdirahman Mustakim",
+              "username": "abdirahman_678",
+              "nilai_pertemuan": {
+                "1": {
+                  "nilai": 92,
+                  "komentar": ""
+                },
+                "2": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "3": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "4": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "5": {
+                  "nilai": 80,
+                  "komentar": ""
+                },
+                "6": {
+                  "nilai": 75,
+                  "komentar": ""
+                },
+                "7": {
+                  "nilai": 0,
+                  "komentar": ""
+                },
+                "8": {
+                  "nilai": 0,
+                  "komentar": ""
+                },
+                "9": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "10": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "11": {
+                  "nilai": 60,
+                  "komentar": ""
+                },
+                "12": {
+                  "nilai": 40,
+                  "komentar": ""
+                },
+                "13": {
+                  "nilai": 70,
+                  "komentar": ""
+                },
+                "14": {
+                  "nilai": null,
+                  "komentar": ""
+                }
+              },
+              "ujian": {
+                "uts_quiz": 68,
+                "uts_praktik": null,
+                "uas_quiz": null
+              },
+              "rata-rata": 61,
+              "huruf": "C+",
+              "peringkat": 16
+            },
+            {
+              "no": 2,
+              "no_induk": "2627002002",
+              "nama": "Adwamussyukur",
+              "username": null,
+              "nilai_pertemuan": {
+                "1": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "2": {
+                  "nilai": 75,
+                  "komentar": "1. pada zakat, kurang prompt pengeluaran per tahun\n2. indikasi AI"
+                },
+                "3": {
+                  "nilai": 95,
+                  "komentar": ""
+                },
+                "4": {
+                  "nilai": 0,
+                  "komentar": ""
+                },
+                "5": {
+                  "nilai": 80,
+                  "komentar": ""
+                },
+                "6": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "7": {
+                  "nilai": 90,
+                  "komentar": ""
+                },
+                "8": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "9": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "10": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "11": {
+                  "nilai": 60,
+                  "komentar": ""
+                },
+                "12": {
+                  "nilai": 0,
+                  "komentar": ""
+                },
+                "13": {
+                  "nilai": 0,
+                  "komentar": ""
+                },
+                "14": {
+                  "nilai": null,
+                  "komentar": ""
+                }
+              },
+              "ujian": {
+                "uts_quiz": 88,
+                "uts_praktik": null,
+                "uas_quiz": null
+              },
+              "rata-rata": 67,
+              "huruf": "B-",
+              "peringkat": 13
+            },
+            {
+              "no": 3,
+              "no_induk": "2627002003",
+              "nama": "Fadlu Rizal Haula Rosul",
+              "username": "fadlurizal",
+              "nilai_pertemuan": {
+                "1": {
+                  "nilai": 75,
+                  "komentar": ""
+                },
+                "2": {
+                  "nilai": 60,
+                  "komentar": "1. salah penamaan variable pada baris 14 (bmi.html)\n2. error baris 13 (zakat.html)"
+                },
+                "3": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "4": {
+                  "nilai": 75,
+                  "komentar": ""
+                },
+                "5": {
+                  "nilai": 0,
+                  "komentar": ""
+                },
+                "6": {
+                  "nilai": 70,
+                  "komentar": ""
+                },
+                "7": {
+                  "nilai": 75,
+                  "komentar": ""
+                },
+                "8": {
+                  "nilai": 0,
+                  "komentar": ""
+                },
+                "9": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "10": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "11": {
+                  "nilai": 40,
+                  "komentar": ""
+                },
+                "12": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "13": {
+                  "nilai": 70,
+                  "komentar": ""
+                },
+                "14": {
+                  "nilai": null,
+                  "komentar": ""
+                }
+              },
+              "ujian": {
+                "uts_quiz": 44,
+                "uts_praktik": null,
+                "uas_quiz": null
+              },
+              "rata-rata": 53,
+              "huruf": "C-",
+              "peringkat": 19
+            },
+            {
+              "no": 4,
+              "no_induk": "2627002004",
+              "nama": "Faiq Altafazqiilah",
+              "username": "user_6409410624",
+              "nilai_pertemuan": {
+                "1": {
+                  "nilai": 95,
+                  "komentar": ""
+                },
+                "2": {
+                  "nilai": 90,
+                  "komentar": "hasil bmi tidak sesuai soal, harusnya berupa angka 2 digit sebelum koma; contoh : 21,5"
+                },
+                "3": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "4": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "5": {
+                  "nilai": 0,
+                  "komentar": ""
+                },
+                "6": {
+                  "nilai": 0,
+                  "komentar": ""
+                },
+                "7": {
+                  "nilai": 90,
+                  "komentar": ""
+                },
+                "8": {
+                  "nilai": 0,
+                  "komentar": ""
+                },
+                "9": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "10": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "11": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "12": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "13": {
+                  "nilai": 50,
+                  "komentar": ""
+                },
+                "14": {
+                  "nilai": null,
+                  "komentar": ""
+                }
+              },
+              "ujian": {
+                "uts_quiz": 80,
+                "uts_praktik": null,
+                "uas_quiz": null
+              },
+              "rata-rata": 68,
+              "huruf": "B-",
+              "peringkat": 11
+            },
+            {
+              "no": 5,
+              "no_induk": "2627002005",
+              "nama": "Farras Dahyal Afkar",
+              "username": "HambaAllah4528",
+              "nilai_pertemuan": {
+                "1": {
+                  "nilai": 95,
+                  "komentar": ""
+                },
+                "2": {
+                  "nilai": 50,
+                  "komentar": "indikasi AI"
+                },
+                "3": {
+                  "nilai": 0,
+                  "komentar": ""
+                },
+                "4": {
+                  "nilai": 95,
+                  "komentar": ""
+                },
+                "5": {
+                  "nilai": 95,
+                  "komentar": ""
+                },
+                "6": {
+                  "nilai": 75,
+                  "komentar": ""
+                },
+                "7": {
+                  "nilai": 80,
+                  "komentar": ""
+                },
+                "8": {
+                  "nilai": 75,
+                  "komentar": ""
+                },
+                "9": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "10": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "11": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "12": {
+                  "nilai": 40,
+                  "komentar": ""
+                },
+                "13": {
+                  "nilai": 70,
+                  "komentar": ""
+                },
+                "14": {
+                  "nilai": null,
+                  "komentar": ""
+                }
+              },
+              "ujian": {
+                "uts_quiz": 79,
+                "uts_praktik": null,
+                "uas_quiz": null
+              },
+              "rata-rata": 70,
+              "huruf": "B",
+              "peringkat": 7
+            },
+            {
+              "no": 6,
+              "no_induk": "2627002006",
+              "nama": "Farrel Syafiq Aidawan",
+              "username": "FarrelSyafiq",
+              "nilai_pertemuan": {
+                "1": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "2": {
+                  "nilai": 50,
+                  "komentar": "indikasi AI"
+                },
+                "3": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "4": {
+                  "nilai": 95,
+                  "komentar": ""
+                },
+                "5": {
+                  "nilai": 0,
+                  "komentar": ""
+                },
+                "6": {
+                  "nilai": 0,
+                  "komentar": ""
+                },
+                "7": {
+                  "nilai": 80,
+                  "komentar": ""
+                },
+                "8": {
+                  "nilai": 90,
+                  "komentar": ""
+                },
+                "9": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "10": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "11": {
+                  "nilai": 70,
+                  "komentar": ""
+                },
+                "12": {
+                  "nilai": 40,
+                  "komentar": ""
+                },
+                "13": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "14": {
+                  "nilai": null,
+                  "komentar": ""
+                }
+              },
+              "ujian": {
+                "uts_quiz": 0,
+                "uts_praktik": null,
+                "uas_quiz": null
+              },
+              "rata-rata": 56,
+              "huruf": "C",
+              "peringkat": 17
+            },
+            {
+              "no": 7,
+              "no_induk": "2627002007",
+              "nama": "Fatir Ziada Ramadhan",
+              "username": "Fatir_Ziada",
+              "nilai_pertemuan": {
+                "1": {
+                  "nilai": 95,
+                  "komentar": ""
+                },
+                "2": {
+                  "nilai": 40,
+                  "komentar": "1. tidak ada prompt pengeluaran pada zakat.html\n2. indikasi AI"
+                },
+                "3": {
+                  "nilai": 95,
+                  "komentar": ""
+                },
+                "4": {
+                  "nilai": 95,
+                  "komentar": ""
+                },
+                "5": {
+                  "nilai": 95,
+                  "komentar": ""
+                },
+                "6": {
+                  "nilai": 75,
+                  "komentar": ""
+                },
+                "7": {
+                  "nilai": 90,
+                  "komentar": ""
+                },
+                "8": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "9": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "10": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "11": {
+                  "nilai": 80,
+                  "komentar": ""
+                },
+                "12": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "13": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "14": {
+                  "nilai": null,
+                  "komentar": ""
+                }
+              },
+              "ujian": {
+                "uts_quiz": 96,
+                "uts_praktik": null,
+                "uas_quiz": null
+              },
+              "rata-rata": 83,
+              "huruf": "A-",
+              "peringkat": 3
+            },
+            {
+              "no": 8,
+              "no_induk": "2627002008",
+              "nama": "Mochamad Rafif Saputra",
+              "username": "muhhammd_rafif",
+              "nilai_pertemuan": {
+                "1": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "2": {
+                  "nilai": 0,
+                  "komentar": ""
+                },
+                "3": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "4": {
+                  "nilai": 20,
+                  "komentar": ""
+                },
+                "5": {
+                  "nilai": 0,
+                  "komentar": ""
+                },
+                "6": {
+                  "nilai": 75,
+                  "komentar": ""
+                },
+                "7": {
+                  "nilai": 70,
+                  "komentar": ""
+                },
+                "8": {
+                  "nilai": 90,
+                  "komentar": ""
+                },
+                "9": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "10": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "11": {
+                  "nilai": 70,
+                  "komentar": ""
+                },
+                "12": {
+                  "nilai": 40,
+                  "komentar": ""
+                },
+                "13": {
+                  "nilai": 0,
+                  "komentar": ""
+                },
+                "14": {
+                  "nilai": null,
+                  "komentar": ""
+                }
+              },
+              "ujian": {
+                "uts_quiz": 72,
+                "uts_praktik": null,
+                "uas_quiz": null
+              },
+              "rata-rata": 52,
+              "huruf": "C-",
+              "peringkat": 20
+            },
+            {
+              "no": 9,
+              "no_induk": "2627002009",
+              "nama": "Muhamad Pandan Huza",
+              "username": null,
+              "nilai_pertemuan": {
+                "1": {
+                  "nilai": 80,
+                  "komentar": ""
+                },
+                "2": {
+                  "nilai": 45,
+                  "komentar": "indikasi AI / plagiat"
+                },
+                "3": {
+                  "nilai": 50,
+                  "komentar": ""
+                },
+                "4": {
+                  "nilai": 0,
+                  "komentar": ""
+                },
+                "5": {
+                  "nilai": 30,
+                  "komentar": ""
+                },
+                "6": {
+                  "nilai": 30,
+                  "komentar": ""
+                },
+                "7": {
+                  "nilai": 95,
+                  "komentar": ""
+                },
+                "8": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "9": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "10": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "11": {
+                  "nilai": 70,
+                  "komentar": ""
+                },
+                "12": {
+                  "nilai": 50,
+                  "komentar": ""
+                },
+                "13": {
+                  "nilai": 70,
+                  "komentar": ""
+                },
+                "14": {
+                  "nilai": null,
+                  "komentar": ""
+                }
+              },
+              "ujian": {
+                "uts_quiz": 80,
+                "uts_praktik": null,
+                "uas_quiz": null
+              },
+              "rata-rata": 55,
+              "huruf": "C",
+              "peringkat": 18
+            },
+            {
+              "no": 10,
+              "no_induk": "2627002010",
+              "nama": "Muhammad Abyan Ali",
+              "username": "Pemburu_poin",
+              "nilai_pertemuan": {
+                "1": {
+                  "nilai": 98,
+                  "komentar": ""
+                },
+                "2": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "3": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "4": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "5": {
+                  "nilai": 0,
+                  "komentar": ""
+                },
+                "6": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "7": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "8": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "9": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "10": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "11": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "12": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "13": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "14": {
+                  "nilai": null,
+                  "komentar": ""
+                }
+              },
+              "ujian": {
+                "uts_quiz": 96,
+                "uts_praktik": null,
+                "uas_quiz": null
+              },
+              "rata-rata": 89,
+              "huruf": "A",
+              "peringkat": 1
+            },
+            {
+              "no": 11,
+              "no_induk": "2627002011",
+              "nama": "Muhammad Dani Hayyatullah",
+              "username": "danihayyate",
+              "nilai_pertemuan": {
+                "1": {
+                  "nilai": 98,
+                  "komentar": ""
+                },
+                "2": {
+                  "nilai": 80,
+                  "komentar": "indikasi AI"
+                },
+                "3": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "4": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "5": {
+                  "nilai": 95,
+                  "komentar": ""
+                },
+                "6": {
+                  "nilai": 75,
+                  "komentar": ""
+                },
+                "7": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "8": {
+                  "nilai": 90,
+                  "komentar": ""
+                },
+                "9": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "10": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "11": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "12": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "13": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "14": {
+                  "nilai": null,
+                  "komentar": ""
+                }
+              },
+              "ujian": {
+                "uts_quiz": 92,
+                "uts_praktik": null,
+                "uas_quiz": null
+              },
+              "rata-rata": 89,
+              "huruf": "A",
+              "peringkat": 2
+            },
+            {
+              "no": 12,
+              "no_induk": "2627002012",
+              "nama": "Muhammad Hasan Firmawan",
+              "username": "Hasanganteng20",
+              "nilai_pertemuan": {
+                "1": {
+                  "nilai": 85,
+                  "komentar": ""
+                },
+                "2": {
+                  "nilai": 95,
+                  "komentar": ""
+                },
+                "3": {
+                  "nilai": 0,
+                  "komentar": ""
+                },
+                "4": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "5": {
+                  "nilai": 95,
+                  "komentar": ""
+                },
+                "6": {
+                  "nilai": 80,
+                  "komentar": ""
+                },
+                "7": {
+                  "nilai": 0,
+                  "komentar": ""
+                },
+                "8": {
+                  "nilai": 95,
+                  "komentar": ""
+                },
+                "9": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "10": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "11": {
+                  "nilai": 80,
+                  "komentar": ""
+                },
+                "12": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "13": {
+                  "nilai": 90,
+                  "komentar": ""
+                },
+                "14": {
+                  "nilai": null,
+                  "komentar": ""
+                }
+              },
+              "ujian": {
+                "uts_quiz": 86,
+                "uts_praktik": null,
+                "uas_quiz": null
+              },
+              "rata-rata": 70,
+              "huruf": "B",
+              "peringkat": 9
+            },
+            {
+              "no": 13,
+              "no_induk": "2627002013",
+              "nama": "Muhammad Ibrahim Annaqiib",
+              "username": null,
+              "nilai_pertemuan": {
+                "1": {
+                  "nilai": 85,
+                  "komentar": ""
+                },
+                "2": {
+                  "nilai": 80,
+                  "komentar": "indikasi AI"
+                },
+                "3": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "4": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "5": {
+                  "nilai": 30,
+                  "komentar": ""
+                },
+                "6": {
+                  "nilai": 75,
+                  "komentar": ""
+                },
+                "7": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "8": {
+                  "nilai": 50,
+                  "komentar": ""
+                },
+                "9": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "10": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "11": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "12": {
+                  "nilai": 50,
+                  "komentar": ""
+                },
+                "13": {
+                  "nilai": 90,
+                  "komentar": ""
+                },
+                "14": {
+                  "nilai": null,
+                  "komentar": ""
+                }
+              },
+              "ujian": {
+                "uts_quiz": 84,
+                "uts_praktik": null,
+                "uas_quiz": null
+              },
+              "rata-rata": 69,
+              "huruf": "B-",
+              "peringkat": 10
+            },
+            {
+              "no": 14,
+              "no_induk": "2627002014",
+              "nama": "Muhammad Iqbal Abdullah",
+              "username": "leomadallah",
+              "nilai_pertemuan": {
+                "1": {
+                  "nilai": 95,
+                  "komentar": ""
+                },
+                "2": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "3": {
+                  "nilai": 95,
+                  "komentar": ""
+                },
+                "4": {
+                  "nilai": 95,
+                  "komentar": ""
+                },
+                "5": {
+                  "nilai": 95,
+                  "komentar": ""
+                },
+                "6": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "7": {
+                  "nilai": 90,
+                  "komentar": ""
+                },
+                "8": {
+                  "nilai": 50,
+                  "komentar": ""
+                },
+                "9": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "10": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "11": {
+                  "nilai": 80,
+                  "komentar": ""
+                },
+                "12": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "13": {
+                  "nilai": 90,
+                  "komentar": ""
+                },
+                "14": {
+                  "nilai": null,
+                  "komentar": ""
+                }
+              },
+              "ujian": {
+                "uts_quiz": 78,
+                "uts_praktik": null,
+                "uas_quiz": null
+              },
+              "rata-rata": 82,
+              "huruf": "A-",
+              "peringkat": 4
+            },
+            {
+              "no": 15,
+              "no_induk": "2627002015",
+              "nama": "Muhammad Iqbal Jauhar Multazam",
+              "username": "iqbljamz",
+              "nilai_pertemuan": {
+                "1": {
+                  "nilai": 90,
+                  "komentar": ""
+                },
+                "2": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "3": {
+                  "nilai": 90,
+                  "komentar": ""
+                },
+                "4": {
+                  "nilai": 45,
+                  "komentar": ""
+                },
+                "5": {
+                  "nilai": 0,
+                  "komentar": ""
+                },
+                "6": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "7": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "8": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "9": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "10": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "11": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "12": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "13": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "14": {
+                  "nilai": null,
+                  "komentar": ""
+                }
+              },
+              "ujian": {
+                "uts_quiz": 0,
+                "uts_praktik": null,
+                "uas_quiz": null
+              },
+              "rata-rata": 68,
+              "huruf": "B-",
+              "peringkat": 12
+            },
+            {
+              "no": 16,
+              "no_induk": "2627002016",
+              "nama": "Muhammad Maula Hafizh",
+              "username": "masjidtempatterbaik",
+              "nilai_pertemuan": {
+                "1": {
+                  "nilai": 95,
+                  "komentar": ""
+                },
+                "2": {
+                  "nilai": 90,
+                  "komentar": ""
+                },
+                "3": {
+                  "nilai": 90,
+                  "komentar": ""
+                },
+                "4": {
+                  "nilai": 95,
+                  "komentar": ""
+                },
+                "5": {
+                  "nilai": 95,
+                  "komentar": ""
+                },
+                "6": {
+                  "nilai": 75,
+                  "komentar": ""
+                },
+                "7": {
+                  "nilai": 95,
+                  "komentar": ""
+                },
+                "8": {
+                  "nilai": 50,
+                  "komentar": ""
+                },
+                "9": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "10": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "11": {
+                  "nilai": 60,
+                  "komentar": ""
+                },
+                "12": {
+                  "nilai": 50,
+                  "komentar": ""
+                },
+                "13": {
+                  "nilai": 90,
+                  "komentar": ""
+                },
+                "14": {
+                  "nilai": null,
+                  "komentar": ""
+                }
+              },
+              "ujian": {
+                "uts_quiz": 66,
+                "uts_praktik": null,
+                "uas_quiz": null
+              },
+              "rata-rata": 70,
+              "huruf": "B",
+              "peringkat": 8
+            },
+            {
+              "no": 17,
+              "no_induk": "2627002017",
+              "nama": "Muhammad Zakiyy Nurhidayat",
+              "username": "cikiyyyyyy",
+              "nilai_pertemuan": {
+                "1": {
+                  "nilai": 90,
+                  "komentar": ""
+                },
+                "2": {
+                  "nilai": 95,
+                  "komentar": ""
+                },
+                "3": {
+                  "nilai": 50,
+                  "komentar": ""
+                },
+                "4": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "5": {
+                  "nilai": 0,
+                  "komentar": ""
+                },
+                "6": {
+                  "nilai": 75,
+                  "komentar": ""
+                },
+                "7": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "8": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "9": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "10": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "11": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "12": {
+                  "nilai": 50,
+                  "komentar": ""
+                },
+                "13": {
+                  "nilai": 90,
+                  "komentar": ""
+                },
+                "14": {
+                  "nilai": null,
+                  "komentar": ""
+                }
+              },
+              "ujian": {
+                "uts_quiz": 88,
+                "uts_praktik": null,
+                "uas_quiz": null
+              },
+              "rata-rata": 80,
+              "huruf": "A-",
+              "peringkat": 5
+            },
+            {
+              "no": 18,
+              "no_induk": "2627002018",
+              "nama": "Rasya Rahman",
+              "username": "abibsss",
+              "nilai_pertemuan": {
+                "1": {
+                  "nilai": 95,
+                  "komentar": ""
+                },
+                "2": {
+                  "nilai": 95,
+                  "komentar": ""
+                },
+                "3": {
+                  "nilai": 90,
+                  "komentar": ""
+                },
+                "4": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "5": {
+                  "nilai": 50,
+                  "komentar": ""
+                },
+                "6": {
+                  "nilai": 75,
+                  "komentar": ""
+                },
+                "7": {
+                  "nilai": 90,
+                  "komentar": ""
+                },
+                "8": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "9": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "10": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "11": {
+                  "nilai": 80,
+                  "komentar": ""
+                },
+                "12": {
+                  "nilai": 50,
+                  "komentar": ""
+                },
+                "13": {
+                  "nilai": 70,
+                  "komentar": ""
+                },
+                "14": {
+                  "nilai": null,
+                  "komentar": ""
+                }
+              },
+              "ujian": {
+                "uts_quiz": 92,
+                "uts_praktik": null,
+                "uas_quiz": null
+              },
+              "rata-rata": 78,
+              "huruf": "B+",
+              "peringkat": 6
+            },
+            {
+              "no": 19,
+              "no_induk": "2627002019",
+              "nama": "Rizky Ramadhan Al Faruqi",
+              "username": "Violet_Evergarden_17",
+              "nilai_pertemuan": {
+                "1": {
+                  "nilai": 95,
+                  "komentar": ""
+                },
+                "2": {
+                  "nilai": 95,
+                  "komentar": ""
+                },
+                "3": {
+                  "nilai": 45,
+                  "komentar": ""
+                },
+                "4": {
+                  "nilai": 80,
+                  "komentar": ""
+                },
+                "5": {
+                  "nilai": 95,
+                  "komentar": ""
+                },
+                "6": {
+                  "nilai": 75,
+                  "komentar": ""
+                },
+                "7": {
+                  "nilai": 95,
+                  "komentar": ""
+                },
+                "8": {
+                  "nilai": 0,
+                  "komentar": ""
+                },
+                "9": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "10": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "11": {
+                  "nilai": 40,
+                  "komentar": ""
+                },
+                "12": {
+                  "nilai": 50,
+                  "komentar": ""
+                },
+                "13": {
+                  "nilai": 70,
+                  "komentar": ""
+                },
+                "14": {
+                  "nilai": null,
+                  "komentar": ""
+                }
+              },
+              "ujian": {
+                "uts_quiz": 76,
+                "uts_praktik": null,
+                "uas_quiz": null
+              },
+              "rata-rata": 63,
+              "huruf": "C+",
+              "peringkat": 15
+            },
+            {
+              "no": 20,
+              "no_induk": "2627002020",
+              "nama": "Sulthan Malikussaleh",
+              "username": "Slthanaeee",
+              "nilai_pertemuan": {
+                "1": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "2": {
+                  "nilai": 40,
+                  "komentar": "indikasi AI"
+                },
+                "3": {
+                  "nilai": 30,
+                  "komentar": ""
+                },
+                "4": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "5": {
+                  "nilai": 95,
+                  "komentar": ""
+                },
+                "6": {
+                  "nilai": 75,
+                  "komentar": ""
+                },
+                "7": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "8": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "9": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "10": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "11": {
+                  "nilai": 60,
+                  "komentar": ""
+                },
+                "12": {
+                  "nilai": 50,
+                  "komentar": ""
+                },
+                "13": {
+                  "nilai": 75,
+                  "komentar": ""
+                },
+                "14": {
+                  "nilai": null,
+                  "komentar": ""
+                }
+              },
+              "ujian": {
+                "uts_quiz": 54,
+                "uts_praktik": null,
+                "uas_quiz": null
+              },
+              "rata-rata": 66,
+              "huruf": "B-",
+              "peringkat": 14
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "matkul": "Pemrograman Web Dasar",
+      "dosen": "Sukma Hidayatullah",
+      "jumlah_pertemuan": 18,
+      "kelas": [
+        {
+          "ppw": [
+            {
+              "no": 1,
+              "no_induk": "2627002001",
+              "nama": "Abdirahman Mustakim",
+              "username": "abdirahman_678",
+              "nilai_pertemuan": {
+                "1": {
+                  "nilai": 90,
+                  "komentar": ""
+                },
+                "2": {
+                  "nilai": 85,
+                  "komentar": ""
+                },
+                "3": {
+                  "nilai": 90,
+                  "komentar": ""
+                },
+                "4": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "5": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "6": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "7": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "8": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "9": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "10": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "11": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "12": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "13": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "14": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "15": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "16": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "17": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "18": {
+                  "nilai": null,
+                  "komentar": ""
+                }
+              },
+              "ujian": {
+                "uts_quiz": null,
+                "uts_praktik": null,
+                "uas_quiz": null
+              },
+              "rata-rata": null,
+              "huruf": "#ERROR!",
+              "peringkat": null
+            },
+            {
+              "no": 2,
+              "no_induk": "2627002002",
+              "nama": "Adwamussyukur",
+              "username": null,
+              "nilai_pertemuan": {
+                "1": {
+                  "nilai": 80,
+                  "komentar": ""
+                },
+                "2": {
+                  "nilai": 85,
+                  "komentar": ""
+                },
+                "3": {
+                  "nilai": 90,
+                  "komentar": ""
+                },
+                "4": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "5": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "6": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "7": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "8": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "9": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "10": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "11": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "12": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "13": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "14": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "15": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "16": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "17": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "18": {
+                  "nilai": null,
+                  "komentar": ""
+                }
+              },
+              "ujian": {
+                "uts_quiz": null,
+                "uts_praktik": null,
+                "uas_quiz": null
+              },
+              "rata-rata": null,
+              "huruf": "#ERROR!",
+              "peringkat": null
+            },
+            {
+              "no": 3,
+              "no_induk": "2627002003",
+              "nama": "Fadlu Rizal Haula Rosul",
+              "username": "fadlurizal",
+              "nilai_pertemuan": {
+                "1": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "2": {
+                  "nilai": 95,
+                  "komentar": ""
+                },
+                "3": {
+                  "nilai": 90,
+                  "komentar": ""
+                },
+                "4": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "5": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "6": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "7": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "8": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "9": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "10": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "11": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "12": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "13": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "14": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "15": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "16": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "17": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "18": {
+                  "nilai": null,
+                  "komentar": ""
+                }
+              },
+              "ujian": {
+                "uts_quiz": null,
+                "uts_praktik": null,
+                "uas_quiz": null
+              },
+              "rata-rata": null,
+              "huruf": "#ERROR!",
+              "peringkat": null
+            },
+            {
+              "no": 4,
+              "no_induk": "2627002004",
+              "nama": "Faiq Altafazqiilah",
+              "username": "user_6409410624",
+              "nilai_pertemuan": {
+                "1": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "2": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "3": {
+                  "nilai": 90,
+                  "komentar": ""
+                },
+                "4": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "5": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "6": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "7": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "8": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "9": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "10": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "11": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "12": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "13": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "14": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "15": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "16": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "17": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "18": {
+                  "nilai": null,
+                  "komentar": ""
+                }
+              },
+              "ujian": {
+                "uts_quiz": null,
+                "uts_praktik": null,
+                "uas_quiz": null
+              },
+              "rata-rata": null,
+              "huruf": "#ERROR!",
+              "peringkat": null
+            },
+            {
+              "no": 5,
+              "no_induk": "2627002005",
+              "nama": "Farras Dahyal Afkar",
+              "username": "HambaAllah4528",
+              "nilai_pertemuan": {
+                "1": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "2": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "3": {
+                  "nilai": 98,
+                  "komentar": ""
+                },
+                "4": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "5": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "6": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "7": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "8": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "9": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "10": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "11": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "12": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "13": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "14": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "15": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "16": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "17": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "18": {
+                  "nilai": null,
+                  "komentar": ""
+                }
+              },
+              "ujian": {
+                "uts_quiz": null,
+                "uts_praktik": null,
+                "uas_quiz": null
+              },
+              "rata-rata": null,
+              "huruf": "#ERROR!",
+              "peringkat": null
+            },
+            {
+              "no": 6,
+              "no_induk": "2627002006",
+              "nama": "Farrel Syafiq Aidawan",
+              "username": "FarrelSyafiq",
+              "nilai_pertemuan": {
+                "1": {
+                  "nilai": 0,
+                  "komentar": ""
+                },
+                "2": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "3": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "4": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "5": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "6": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "7": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "8": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "9": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "10": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "11": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "12": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "13": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "14": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "15": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "16": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "17": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "18": {
+                  "nilai": null,
+                  "komentar": ""
+                }
+              },
+              "ujian": {
+                "uts_quiz": null,
+                "uts_praktik": null,
+                "uas_quiz": null
+              },
+              "rata-rata": null,
+              "huruf": "#ERROR!",
+              "peringkat": null
+            },
+            {
+              "no": 7,
+              "no_induk": "2627002007",
+              "nama": "Fatir Ziada Ramadhan",
+              "username": "Fatir_Ziada",
+              "nilai_pertemuan": {
+                "1": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "2": {
+                  "nilai": 80,
+                  "komentar": ""
+                },
+                "3": {
+                  "nilai": 90,
+                  "komentar": ""
+                },
+                "4": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "5": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "6": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "7": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "8": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "9": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "10": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "11": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "12": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "13": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "14": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "15": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "16": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "17": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "18": {
+                  "nilai": null,
+                  "komentar": ""
+                }
+              },
+              "ujian": {
+                "uts_quiz": null,
+                "uts_praktik": null,
+                "uas_quiz": null
+              },
+              "rata-rata": null,
+              "huruf": "#ERROR!",
+              "peringkat": null
+            },
+            {
+              "no": 8,
+              "no_induk": "2627002008",
+              "nama": "Mochamad Rafif Saputra",
+              "username": "muhhammd_rafif",
+              "nilai_pertemuan": {
+                "1": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "2": {
+                  "nilai": 80,
+                  "komentar": ""
+                },
+                "3": {
+                  "nilai": 90,
+                  "komentar": ""
+                },
+                "4": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "5": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "6": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "7": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "8": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "9": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "10": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "11": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "12": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "13": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "14": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "15": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "16": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "17": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "18": {
+                  "nilai": null,
+                  "komentar": ""
+                }
+              },
+              "ujian": {
+                "uts_quiz": null,
+                "uts_praktik": null,
+                "uas_quiz": null
+              },
+              "rata-rata": null,
+              "huruf": "#ERROR!",
+              "peringkat": null
+            },
+            {
+              "no": 9,
+              "no_induk": "2627002009",
+              "nama": "Muhamad Pandan Huza",
+              "username": null,
+              "nilai_pertemuan": {
+                "1": {
+                  "nilai": 0,
+                  "komentar": ""
+                },
+                "2": {
+                  "nilai": 80,
+                  "komentar": ""
+                },
+                "3": {
+                  "nilai": 95,
+                  "komentar": ""
+                },
+                "4": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "5": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "6": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "7": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "8": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "9": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "10": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "11": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "12": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "13": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "14": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "15": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "16": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "17": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "18": {
+                  "nilai": null,
+                  "komentar": ""
+                }
+              },
+              "ujian": {
+                "uts_quiz": null,
+                "uts_praktik": null,
+                "uas_quiz": null
+              },
+              "rata-rata": null,
+              "huruf": "#ERROR!",
+              "peringkat": null
+            },
+            {
+              "no": 10,
+              "no_induk": "2627002010",
+              "nama": "Muhammad Abyan Ali",
+              "username": "Pemburu_poin",
+              "nilai_pertemuan": {
+                "1": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "2": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "3": {
+                  "nilai": 0,
+                  "komentar": ""
+                },
+                "4": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "5": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "6": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "7": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "8": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "9": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "10": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "11": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "12": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "13": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "14": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "15": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "16": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "17": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "18": {
+                  "nilai": null,
+                  "komentar": ""
+                }
+              },
+              "ujian": {
+                "uts_quiz": null,
+                "uts_praktik": null,
+                "uas_quiz": null
+              },
+              "rata-rata": null,
+              "huruf": "#ERROR!",
+              "peringkat": null
+            },
+            {
+              "no": 11,
+              "no_induk": "2627002011",
+              "nama": "Muhammad Dani Hayyatullah",
+              "username": "danihayyate",
+              "nilai_pertemuan": {
+                "1": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "2": {
+                  "nilai": 85,
+                  "komentar": ""
+                },
+                "3": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "4": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "5": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "6": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "7": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "8": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "9": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "10": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "11": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "12": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "13": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "14": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "15": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "16": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "17": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "18": {
+                  "nilai": null,
+                  "komentar": ""
+                }
+              },
+              "ujian": {
+                "uts_quiz": null,
+                "uts_praktik": null,
+                "uas_quiz": null
+              },
+              "rata-rata": null,
+              "huruf": "#ERROR!",
+              "peringkat": null
+            },
+            {
+              "no": 12,
+              "no_induk": "2627002012",
+              "nama": "Muhammad Hasan Firmawan",
+              "username": "Hasanganteng20",
+              "nilai_pertemuan": {
+                "1": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "2": {
+                  "nilai": 85,
+                  "komentar": ""
+                },
+                "3": {
+                  "nilai": 90,
+                  "komentar": ""
+                },
+                "4": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "5": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "6": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "7": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "8": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "9": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "10": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "11": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "12": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "13": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "14": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "15": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "16": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "17": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "18": {
+                  "nilai": null,
+                  "komentar": ""
+                }
+              },
+              "ujian": {
+                "uts_quiz": null,
+                "uts_praktik": null,
+                "uas_quiz": null
+              },
+              "rata-rata": null,
+              "huruf": "#ERROR!",
+              "peringkat": null
+            },
+            {
+              "no": 13,
+              "no_induk": "2627002013",
+              "nama": "Muhammad Ibrahim Annaqiib",
+              "username": null,
+              "nilai_pertemuan": {
+                "1": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "2": {
+                  "nilai": 0,
+                  "komentar": ""
+                },
+                "3": {
+                  "nilai": 90,
+                  "komentar": ""
+                },
+                "4": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "5": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "6": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "7": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "8": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "9": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "10": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "11": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "12": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "13": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "14": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "15": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "16": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "17": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "18": {
+                  "nilai": null,
+                  "komentar": ""
+                }
+              },
+              "ujian": {
+                "uts_quiz": null,
+                "uts_praktik": null,
+                "uas_quiz": null
+              },
+              "rata-rata": null,
+              "huruf": "#ERROR!",
+              "peringkat": null
+            },
+            {
+              "no": 14,
+              "no_induk": "2627002014",
+              "nama": "Muhammad Iqbal Abdullah",
+              "username": "leomadallah",
+              "nilai_pertemuan": {
+                "1": {
+                  "nilai": 80,
+                  "komentar": ""
+                },
+                "2": {
+                  "nilai": 85,
+                  "komentar": ""
+                },
+                "3": {
+                  "nilai": 90,
+                  "komentar": ""
+                },
+                "4": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "5": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "6": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "7": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "8": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "9": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "10": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "11": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "12": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "13": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "14": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "15": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "16": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "17": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "18": {
+                  "nilai": null,
+                  "komentar": ""
+                }
+              },
+              "ujian": {
+                "uts_quiz": null,
+                "uts_praktik": null,
+                "uas_quiz": null
+              },
+              "rata-rata": null,
+              "huruf": "#ERROR!",
+              "peringkat": null
+            },
+            {
+              "no": 15,
+              "no_induk": "2627002015",
+              "nama": "Muhammad Iqbal Jauhar Multazam",
+              "username": "iqbljamz",
+              "nilai_pertemuan": {
+                "1": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "2": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "3": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "4": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "5": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "6": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "7": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "8": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "9": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "10": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "11": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "12": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "13": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "14": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "15": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "16": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "17": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "18": {
+                  "nilai": null,
+                  "komentar": ""
+                }
+              },
+              "ujian": {
+                "uts_quiz": null,
+                "uts_praktik": null,
+                "uas_quiz": null
+              },
+              "rata-rata": null,
+              "huruf": "#ERROR!",
+              "peringkat": null
+            },
+            {
+              "no": 16,
+              "no_induk": "2627002016",
+              "nama": "Muhammad Maula Hafizh",
+              "username": "masjidtempatterbaik",
+              "nilai_pertemuan": {
+                "1": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "2": {
+                  "nilai": 80,
+                  "komentar": ""
+                },
+                "3": {
+                  "nilai": 90,
+                  "komentar": ""
+                },
+                "4": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "5": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "6": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "7": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "8": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "9": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "10": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "11": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "12": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "13": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "14": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "15": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "16": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "17": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "18": {
+                  "nilai": null,
+                  "komentar": ""
+                }
+              },
+              "ujian": {
+                "uts_quiz": null,
+                "uts_praktik": null,
+                "uas_quiz": null
+              },
+              "rata-rata": null,
+              "huruf": null,
+              "peringkat": null
+            },
+            {
+              "no": 17,
+              "no_induk": "2627002017",
+              "nama": "Muhammad Zakiyy Nurhidayat",
+              "username": "cikiyyyyyy",
+              "nilai_pertemuan": {
+                "1": {
+                  "nilai": 0,
+                  "komentar": ""
+                },
+                "2": {
+                  "nilai": 75,
+                  "komentar": ""
+                },
+                "3": {
+                  "nilai": 90,
+                  "komentar": ""
+                },
+                "4": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "5": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "6": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "7": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "8": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "9": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "10": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "11": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "12": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "13": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "14": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "15": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "16": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "17": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "18": {
+                  "nilai": null,
+                  "komentar": ""
+                }
+              },
+              "ujian": {
+                "uts_quiz": null,
+                "uts_praktik": null,
+                "uas_quiz": null
+              },
+              "rata-rata": null,
+              "huruf": null,
+              "peringkat": null
+            },
+            {
+              "no": 18,
+              "no_induk": "2627002018",
+              "nama": "Rasya Rahman",
+              "username": "abibsss",
+              "nilai_pertemuan": {
+                "1": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "2": {
+                  "nilai": 85,
+                  "komentar": ""
+                },
+                "3": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "4": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "5": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "6": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "7": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "8": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "9": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "10": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "11": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "12": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "13": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "14": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "15": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "16": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "17": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "18": {
+                  "nilai": null,
+                  "komentar": ""
+                }
+              },
+              "ujian": {
+                "uts_quiz": null,
+                "uts_praktik": null,
+                "uas_quiz": null
+              },
+              "rata-rata": null,
+              "huruf": null,
+              "peringkat": null
+            },
+            {
+              "no": 19,
+              "no_induk": "2627002019",
+              "nama": "Rizky Ramadhan Al Faruqi",
+              "username": "Violet_Evergarden_17",
+              "nilai_pertemuan": {
+                "1": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "2": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "3": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "4": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "5": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "6": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "7": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "8": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "9": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "10": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "11": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "12": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "13": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "14": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "15": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "16": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "17": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "18": {
+                  "nilai": null,
+                  "komentar": ""
+                }
+              },
+              "ujian": {
+                "uts_quiz": null,
+                "uts_praktik": null,
+                "uas_quiz": null
+              },
+              "rata-rata": null,
+              "huruf": null,
+              "peringkat": null
+            },
+            {
+              "no": 20,
+              "no_induk": "2627002020",
+              "nama": "Sulthan Malikussaleh",
+              "username": "Slthanaeee",
+              "nilai_pertemuan": {
+                "1": {
+                  "nilai": 100,
+                  "komentar": ""
+                },
+                "2": {
+                  "nilai": 85,
+                  "komentar": ""
+                },
+                "3": {
+                  "nilai": 90,
+                  "komentar": ""
+                },
+                "4": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "5": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "6": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "7": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "8": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "9": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "10": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "11": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "12": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "13": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "14": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "15": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "16": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "17": {
+                  "nilai": null,
+                  "komentar": ""
+                },
+                "18": {
+                  "nilai": null,
+                  "komentar": ""
+                }
+              },
+              "ujian": {
+                "uts_quiz": null,
+                "uts_praktik": null,
+                "uas_quiz": null
+              },
+              "rata-rata": null,
+              "huruf": null,
+              "peringkat": null
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

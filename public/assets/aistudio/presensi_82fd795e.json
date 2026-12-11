@@ -1,0 +1,31 @@
+{
+  "sesi": {
+    "2026-06-09": {
+      "mapel": "Pemrograman Frontend",
+      "dibuka_oleh": "sukmax31",
+      "dibuka_at": 1780989619437,
+      "batas_at": 1780966800000,
+      "ditutup": true,
+      "presensi": {
+        "lawets": {
+          "nama": "Kira Yagami",
+          "at": 1780989638127,
+          "status": "terlambat"
+        },
+        "lawvento": {
+          "nama": "L Liet",
+          "at": 1780989649466,
+          "status": "terlambat"
+        }
+      }
+    },
+    "2026-06-10": {
+      "mapel": "Pemrograman Frontend",
+      "dibuka_oleh": "sukmax31",
+      "dibuka_at": 1780989631731,
+      "batas_at": 1781053200000,
+      "ditutup": false,
+      "presensi": {}
+    }
+  }
+}

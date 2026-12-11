@@ -1,0 +1,39 @@
+[
+  {
+    "id": "susu_indomilk",
+    "nama": "🥛 Susu Indomilk",
+    "deskripsi": "1 kotak susu Indomilk (250ml)",
+    "poin": 50,
+    "batas_tipe": "per_santri",
+    "batas": 3,
+    "aktif": false
+  },
+  {
+    "id": "uang_tunai_20000",
+    "nama": "Uang Tunai 20.000",
+    "deskripsi": "Uang Tunai 20.000",
+    "poin": 80,
+    "batas_tipe": "global",
+    "batas": 3,
+    "aktif": true
+  },
+  {
+    "id": "uang_tunai_50000",
+    "nama": "Uang Tunai 50.000",
+    "deskripsi": "Uang Tunai 50.000",
+    "poin": 180,
+    "batas_tipe": "global",
+    "batas": 2,
+    "aktif": true
+  },
+  {
+    "id": "tambahan_nilai_tugas_5_algorit",
+    "nama": "Tambahan nilai tugas +5 Algoritma Pemrograman",
+    "deskripsi": "Tambahan nilai tugas +5 Algoritma Pemrograman",
+    "poin": 20,
+    "batas_tipe": "per_santri",
+    "batas": 1,
+    "batas_global": 1,
+    "aktif": true
+  }
+]

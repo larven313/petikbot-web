@@ -1,0 +1,184 @@
+{
+  "logs": [
+    "[11/12/2026, 10.28.28] [USERNAME_REMINDER] @jadwal_harian → Faiq Altafazqiilah (user_6409410624): pengingat username #1",
+    "[11/12/2026, 10.30.17] [WEB_LOGIN] @sukmax31 (superadmin) masuk ke panel admin",
+    "[11/12/2026, 10.30.43] [WEB_LOGIN] @sukmax31 (superadmin) masuk ke panel admin",
+    "[11/12/2026, 10.31.03] [WEB_LOGIN] @sukmax31 (superadmin) masuk ke panel admin",
+    "[11/12/2026, 10.55.16] [WEB_LOGIN] abdirahman_678 (santri) masuk ke panel web",
+    "[11/12/2026, 10.55.53] [ERROR_RESOLVE] @sukmax31 menandai error err_1796961340419_e8sj selesai",
+    "[11/12/2026, 10.55.53] [ERROR_PRUNE] @sukmax31 membersihkan 1 error berstatus selesai",
+    "[11/12/2026, 10.55.53] [ERROR_RESOLVE] @sukmax31 menandai error err_1796961353529_6c7q selesai",
+    "[11/12/2026, 10.55.53] [ERROR_PRUNE] @sukmax31 membersihkan 1 error berstatus selesai"
+  ],
+  "outbox": [
+    {
+      "id": "msg_1796961317826_j4rq",
+      "chatId": 200008,
+      "targetLabel": "Muhamad Pandan Huza (ptk_200008)",
+      "type": "otp",
+      "text": "🔐 <b>Kode Login Web PeTIK (Santri / User)</b>\n\nKode OTP kamu: <code>811020</code>\nBerlaku selama <b>5 menit</b>.\n\n⚠️ Jangan bagikan kode ini kepada siapapun.",
+      "hasPhoto": false,
+      "userId": 200008,
+      "deliveredViaBotApi": false,
+      "error": "Bad Request: chat not found",
+      "at": 1796961317826
+    },
+    {
+      "id": "msg_1796961316887_1awy",
+      "chatId": 200001,
+      "targetLabel": "@abdirahman_678",
+      "type": "otp",
+      "text": "🔐 <b>Kode Login Web PeTIK (Santri / User)</b>\n\nKode OTP kamu: <code>418199</code>\nBerlaku selama <b>5 menit</b>.\n\n⚠️ Jangan bagikan kode ini kepada siapapun.",
+      "hasPhoto": false,
+      "userId": 200001,
+      "deliveredViaBotApi": false,
+      "error": "Bad Request: chat not found",
+      "at": 1796961316887
+    },
+    {
+      "id": "msg_1796961264897_ats5",
+      "chatId": 200001,
+      "targetLabel": "@abdirahman_678",
+      "type": "otp",
+      "text": "🔐 <b>Kode Login Web PeTIK (Santri / User)</b>\n\nKode OTP kamu: <code>965623</code>\nBerlaku selama <b>5 menit</b>.\n\n⚠️ Jangan bagikan kode ini kepada siapapun.",
+      "hasPhoto": false,
+      "userId": 200001,
+      "deliveredViaBotApi": false,
+      "at": 1796961264898
+    },
+    {
+      "id": "msg_1796959863671_01vi",
+      "chatId": 100001,
+      "targetLabel": "@sukmax31",
+      "type": "otp",
+      "text": "🔐 <b>Kode Login Web Admin PeTIK</b>\n\nKode OTP kamu: <code>476018</code>\nBerlaku selama <b>5 menit</b>.\n\n⚠️ Jangan bagikan kode ini kepada siapapun.",
+      "hasPhoto": false,
+      "deliveredViaBotApi": false,
+      "error": "Bad Request: chat not found",
+      "at": 1796959863671
+    },
+    {
+      "id": "msg_1796959843274_5xaw",
+      "chatId": 100001,
+      "targetLabel": "@sukmax31",
+      "type": "otp",
+      "text": "🔐 <b>Kode Login Web Admin PeTIK</b>\n\nKode OTP kamu: <code>271912</code>\nBerlaku selama <b>5 menit</b>.\n\n⚠️ Jangan bagikan kode ini kepada siapapun.",
+      "hasPhoto": false,
+      "deliveredViaBotApi": false,
+      "error": "Bad Request: chat not found",
+      "at": 1796959843274
+    },
+    {
+      "id": "msg_1796959817312_i0aj",
+      "chatId": 100001,
+      "targetLabel": "@sukmax31",
+      "type": "otp",
+      "text": "🔐 <b>Kode Login Web Admin PeTIK</b>\n\nKode OTP kamu: <code>345446</code>\nBerlaku selama <b>5 menit</b>.\n\n⚠️ Jangan bagikan kode ini kepada siapapun.",
+      "hasPhoto": false,
+      "deliveredViaBotApi": false,
+      "error": "Bad Request: chat not found",
+      "at": 1796959817312
+    },
+    {
+      "id": "msg_1796959799960_1cyi",
+      "chatId": 100001,
+      "targetLabel": "@sukmax31",
+      "type": "otp",
+      "text": "🔐 <b>Kode Login Web Admin PeTIK</b>\n\nKode OTP kamu: <code>614652</code>\nBerlaku selama <b>5 menit</b>.\n\n⚠️ Jangan bagikan kode ini kepada siapapun.",
+      "hasPhoto": false,
+      "deliveredViaBotApi": false,
+      "error": "Bad Request: chat not found",
+      "at": 1796959799960
+    },
+    {
+      "id": "msg_1796959721728_tq16",
+      "chatId": 100001,
+      "targetLabel": "@sukmax31",
+      "type": "otp",
+      "text": "🔐 <b>Kode Login Web Admin PeTIK</b>\n\nKode OTP kamu: <code>584245</code>\nBerlaku selama <b>5 menit</b>.\n\n⚠️ Jangan bagikan kode ini kepada siapapun.",
+      "hasPhoto": false,
+      "deliveredViaBotApi": false,
+      "error": "Bad Request: chat not found",
+      "at": 1796959721728
+    },
+    {
+      "id": "msg_1796959710845_5qqd",
+      "chatId": 200012,
+      "targetLabel": "Muhammad Ibrahim Annaqiib (ptk_200012)",
+      "type": "username_reminder",
+      "text": "👋 <b>Halo Muhammad Ibrahim Annaqiib, lengkapi @username Telegram kamu!</b>\n\nSaat ini akun Telegram kamu belum memiliki <b>username publik</b>. Agar data akademikmu tetap aman dan tercatat, sistem sudah membuatkan <b>Identitas Cadangan</b>:\n🆔 Identitas Cadangan: <code>ptk_200012</code>\n\n✨ <b>Keuntungan menambahkan @username Telegram:</b>\n• <b>Kumpulkan Poin Keaktifan</b> — Terima poin dari dosen saat aktif di kelas atau mengajar teman, dan masuk ke papan peringkat.\n• <b>Tukar Poin Jadi Hadiah</b> — Poin bisa ditukarkan langsung di bot (misal: Uang Tunai 20.000 (80 poin), Uang Tunai 50.000 (180 poin)).\n• <b>Notifikasi &amp; Klaim Lebih Cepat</b> — Sinkronisasi nilai, presensi harian, dan giliran assesmen berjalan otomatis.\n\n📱 <b>Cara membuat / mempublikasikan username:</b>\nBuka <b>Telegram → Pengaturan (Settings) → Edit Profil → Username</b>, buat username unik lalu simpan.\n\n<i>Pesan pengingat ini akan dikirim setiap hari sampai kamu menambahkan username atau menekan tombol \"Hilangkan Notif\" di bawah.</i>",
+      "hasPhoto": false,
+      "buttons": [
+        {
+          "text": "✅ Saya Sudah Buat Username",
+          "callback_data": "uname_check:200012"
+        },
+        {
+          "text": "🔕 Hilangkan Notif",
+          "callback_data": "uname_dismiss:200012"
+        }
+      ],
+      "userId": 200012,
+      "deliveredViaBotApi": false,
+      "error": "Bad Request: chat not found",
+      "at": 1796959710845
+    },
+    {
+      "id": "msg_1796959710072_xr2q",
+      "chatId": 200008,
+      "targetLabel": "Muhamad Pandan Huza (ptk_200008)",
+      "type": "username_reminder",
+      "text": "👋 <b>Halo Muhamad Pandan Huza, lengkapi @username Telegram kamu!</b>\n\nSaat ini akun Telegram kamu belum memiliki <b>username publik</b>. Agar data akademikmu tetap aman dan tercatat, sistem sudah membuatkan <b>Identitas Cadangan</b>:\n🆔 Identitas Cadangan: <code>ptk_200008</code>\n\n✨ <b>Keuntungan menambahkan @username Telegram:</b>\n• <b>Kumpulkan Poin Keaktifan</b> — Terima poin dari dosen saat aktif di kelas atau mengajar teman, dan masuk ke papan peringkat.\n• <b>Tukar Poin Jadi Hadiah</b> — Poin bisa ditukarkan langsung di bot (misal: Uang Tunai 20.000 (80 poin), Uang Tunai 50.000 (180 poin)).\n• <b>Notifikasi &amp; Klaim Lebih Cepat</b> — Sinkronisasi nilai, presensi harian, dan giliran assesmen berjalan otomatis.\n\n📱 <b>Cara membuat / mempublikasikan username:</b>\nBuka <b>Telegram → Pengaturan (Settings) → Edit Profil → Username</b>, buat username unik lalu simpan.\n\n<i>Pesan pengingat ini akan dikirim setiap hari sampai kamu menambahkan username atau menekan tombol \"Hilangkan Notif\" di bawah.</i>",
+      "hasPhoto": false,
+      "buttons": [
+        {
+          "text": "✅ Saya Sudah Buat Username",
+          "callback_data": "uname_check:200008"
+        },
+        {
+          "text": "🔕 Hilangkan Notif",
+          "callback_data": "uname_dismiss:200008"
+        }
+      ],
+      "userId": 200008,
+      "deliveredViaBotApi": false,
+      "error": "Bad Request: chat not found",
+      "at": 1796959710072
+    },
+    {
+      "id": "msg_1796959709927_17pj",
+      "chatId": 100001,
+      "targetLabel": "@sukmax31",
+      "type": "otp",
+      "text": "🔐 <b>Kode Login Web Admin PeTIK</b>\n\nKode OTP kamu: <code>346389</code>\nBerlaku selama <b>5 menit</b>.\n\n⚠️ Jangan bagikan kode ini kepada siapapun.",
+      "hasPhoto": false,
+      "deliveredViaBotApi": false,
+      "error": "Bad Request: chat not found",
+      "at": 1796959709927
+    },
+    {
+      "id": "msg_1796959708813_yg4v",
+      "chatId": 6409410624,
+      "targetLabel": "Faiq Altafazqiilah (user_6409410624)",
+      "type": "username_reminder",
+      "text": "👋 <b>Halo Faiq Altafazqiilah, lengkapi @username Telegram kamu!</b>\n\nSaat ini akun Telegram kamu belum memiliki <b>username publik</b>. Agar data akademikmu tetap aman dan tercatat, sistem sudah membuatkan <b>Identitas Cadangan</b>:\n🆔 Identitas Cadangan: <code>user_6409410624</code>\n\n✨ <b>Keuntungan menambahkan @username Telegram:</b>\n• <b>Kumpulkan Poin Keaktifan</b> — Terima poin dari dosen saat aktif di kelas atau mengajar teman, dan masuk ke papan peringkat.\n• <b>Tukar Poin Jadi Hadiah</b> — Poin bisa ditukarkan langsung di bot (misal: Uang Tunai 20.000 (80 poin), Uang Tunai 50.000 (180 poin)).\n• <b>Notifikasi &amp; Klaim Lebih Cepat</b> — Sinkronisasi nilai, presensi harian, dan giliran assesmen berjalan otomatis.\n\n📱 <b>Cara membuat / mempublikasikan username:</b>\nBuka <b>Telegram → Pengaturan (Settings) → Edit Profil → Username</b>, buat username unik lalu simpan.\n\n<i>Pesan pengingat ini akan dikirim setiap hari sampai kamu menambahkan username atau menekan tombol \"Hilangkan Notif\" di bawah.</i>",
+      "hasPhoto": false,
+      "buttons": [
+        {
+          "text": "✅ Saya Sudah Buat Username",
+          "callback_data": "uname_check:6409410624"
+        },
+        {
+          "text": "🔕 Hilangkan Notif",
+          "callback_data": "uname_dismiss:6409410624"
+        }
+      ],
+      "userId": 6409410624,
+      "deliveredViaBotApi": true,
+      "at": 1796959708813
+    }
+  ],
+  "settings": {
+    "dailyUsernameReminderEnabled": true
+  }
+}

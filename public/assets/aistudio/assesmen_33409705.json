@@ -1,0 +1,137 @@
+{
+  "sesi": [
+    {
+      "id": "as_1789547113320",
+      "nama_materi": "Assesment ujian 1 algoritma pemrograman",
+      "kapasitas": 21,
+      "mode": "manual",
+      "kelas": null,
+      "matkul_acuan": null,
+      "peserta": [
+        {
+          "no": 21,
+          "username": "sukmax31",
+          "nama": "Sukma Hidayatullah",
+          "waktu": 1789547221465
+        },
+        {
+          "no": 15,
+          "username": "Wahdahdeh",
+          "nama": "zakiy",
+          "waktu": 1789605972857
+        },
+        {
+          "no": 14,
+          "username": "iqbljamz",
+          "nama": "iqbal jo",
+          "waktu": 1789605981305
+        },
+        {
+          "no": 16,
+          "username": "Hasanganteng20",
+          "nama": "Muhammad Hasan",
+          "waktu": 1789606029652
+        },
+        {
+          "no": 10,
+          "username": null,
+          "nama": "Faiq Altafazqiilah",
+          "waktu": 1789606053915
+        },
+        {
+          "no": 11,
+          "username": "Pemburu_poin",
+          "nama": "Biyan Ali.",
+          "waktu": 1789606079917
+        },
+        {
+          "no": 17,
+          "username": "Ujang_pendul",
+          "nama": "Adwam",
+          "waktu": 1789606088377
+        },
+        {
+          "no": 12,
+          "username": "leomadallah",
+          "nama": "Muhammad Iqbal Abdullah",
+          "waktu": 1789606118991
+        },
+        {
+          "no": 18,
+          "username": "muhhammd_rafif",
+          "nama": "Muhammad Rafif",
+          "waktu": 1789606169197
+        },
+        {
+          "no": 13,
+          "username": "sukorejoku",
+          "nama": "Maula hafizh.",
+          "waktu": 1789606248838
+        },
+        {
+          "no": 19,
+          "username": "Slthanaeee",
+          "nama": "Sulthan Malikussaleh",
+          "waktu": 1789606274117
+        },
+        {
+          "no": 20,
+          "username": "fadlurizal",
+          "nama": "Fadlu Rizal",
+          "waktu": 1789606395128
+        },
+        {
+          "no": 9,
+          "username": "Fatir_Ziada",
+          "nama": "Fatir Ziada ramadhan",
+          "waktu": 1789606408097
+        },
+        {
+          "no": 8,
+          "username": null,
+          "nama": "Huza",
+          "waktu": 1789606506953
+        },
+        {
+          "no": 7,
+          "username": "abdirahman_678",
+          "nama": "Abdirahman M.",
+          "waktu": 1789606732735
+        },
+        {
+          "no": 6,
+          "username": "HambaAllah4528",
+          "nama": "Farras Dahyal Afkar",
+          "waktu": 1789607103354
+        },
+        {
+          "no": 5,
+          "username": "Violet_Evergarden_17",
+          "nama": "rizky ramadhan al faruqi رزقي الفروق",
+          "waktu": 1789607258151
+        },
+        {
+          "no": 4,
+          "username": "abibsss",
+          "nama": "Rasya Rahman",
+          "waktu": 1789607319185
+        },
+        {
+          "no": 3,
+          "username": "FarrelSyafiq",
+          "nama": "Farrel Syafiq",
+          "waktu": 1789609658807
+        },
+        {
+          "no": 2,
+          "username": "danihayyate",
+          "nama": "Muhammad Dani Hayyate",
+          "waktu": 1789632156907
+        }
+      ],
+      "status": "tutup",
+      "dibuat_oleh": "sukmax31",
+      "dibuat_at": 1789547113320
+    }
+  ]
+}

@@ -1,0 +1,268 @@
+{
+  "sesi": [
+    {
+      "id": "kl_1789358993763",
+      "nama_tugas": "Tugas kelompok javascript dasar",
+      "matkul": "Algoritma Pemrograman",
+      "kelas": "ppw",
+      "mode": "acak",
+      "jumlah_kelompok": 5,
+      "kelompok": [
+        {
+          "no": 1,
+          "nama": "Kelompok 1",
+          "anggota": [
+            {
+              "no_induk": "2627002008",
+              "nama": "Mochamad Rafif Saputra",
+              "username": null,
+              "nilai_rata": 100,
+              "matkul_sumber": "pertemuan (rata 1pt)",
+              "total_poin": 0,
+              "poin_normal": 50,
+              "skor": 75,
+              "poin": 0
+            },
+            {
+              "no_induk": "2627002017",
+              "nama": "Muhammad Zakiyy Nurhidayat",
+              "username": "Wadahdeh",
+              "nilai_rata": 92.5,
+              "matkul_sumber": "pertemuan (rata 2pt)",
+              "total_poin": 0,
+              "poin_normal": 50,
+              "skor": 71.25,
+              "poin": 0
+            },
+            {
+              "no_induk": "2627002012",
+              "nama": "Muhammad Hasan Firmawan",
+              "username": "Hasanganteng20",
+              "nilai_rata": 90,
+              "matkul_sumber": "pertemuan (rata 2pt)",
+              "total_poin": 0,
+              "poin_normal": 50,
+              "skor": 70,
+              "poin": 0
+            },
+            {
+              "no_induk": "2627002009",
+              "nama": "Muhamad Pandan Huza",
+              "username": null,
+              "nilai_rata": 62.5,
+              "matkul_sumber": "pertemuan (rata 2pt)",
+              "total_poin": 0,
+              "poin_normal": 50,
+              "skor": 56.25,
+              "poin": 0
+            }
+          ]
+        },
+        {
+          "no": 2,
+          "nama": "Kelompok 2",
+          "anggota": [
+            {
+              "no_induk": "2627002010",
+              "nama": "Muhammad Abyan Ali",
+              "username": "Pemburu_poin",
+              "nilai_rata": 99,
+              "matkul_sumber": "pertemuan (rata 2pt)",
+              "total_poin": 0,
+              "poin_normal": 50,
+              "skor": 74.5,
+              "poin": 0
+            },
+            {
+              "no_induk": "2627002016",
+              "nama": "Muhammad Maula Hafizh",
+              "username": null,
+              "nilai_rata": 92.5,
+              "matkul_sumber": "pertemuan (rata 2pt)",
+              "total_poin": 0,
+              "poin_normal": 50,
+              "skor": 71.25,
+              "poin": 0
+            },
+            {
+              "no_induk": "2627002011",
+              "nama": "Muhammad Dani Hayyatullah",
+              "username": null,
+              "nilai_rata": 89,
+              "matkul_sumber": "pertemuan (rata 2pt)",
+              "total_poin": 0,
+              "poin_normal": 50,
+              "skor": 69.5,
+              "poin": 0
+            },
+            {
+              "no_induk": "2627002007",
+              "nama": "Fatir Ziada Ramadhan",
+              "username": null,
+              "nilai_rata": 67.5,
+              "matkul_sumber": "pertemuan (rata 2pt)",
+              "total_poin": 0,
+              "poin_normal": 50,
+              "skor": 58.75,
+              "poin": 0
+            }
+          ]
+        },
+        {
+          "no": 3,
+          "nama": "Kelompok 3",
+          "anggota": [
+            {
+              "no_induk": "2627002014",
+              "nama": "Muhammad Iqbal Abdullah",
+              "username": null,
+              "nilai_rata": 97.5,
+              "matkul_sumber": "pertemuan (rata 2pt)",
+              "total_poin": 0,
+              "poin_normal": 50,
+              "skor": 73.75,
+              "poin": 0
+            },
+            {
+              "no_induk": "2627002004",
+              "nama": "Faiq Altafazqiilah",
+              "username": null,
+              "nilai_rata": 92.5,
+              "matkul_sumber": "pertemuan (rata 2pt)",
+              "total_poin": 0,
+              "poin_normal": 50,
+              "skor": 71.25,
+              "poin": 0
+            },
+            {
+              "no_induk": "2627002002",
+              "nama": "Adwamussyukur",
+              "username": null,
+              "nilai_rata": 87.5,
+              "matkul_sumber": "pertemuan (rata 2pt)",
+              "total_poin": 0,
+              "poin_normal": 50,
+              "skor": 68.75,
+              "poin": 0
+            },
+            {
+              "no_induk": "2627002003",
+              "nama": "Fadlu Rizal Haula Rosul",
+              "username": null,
+              "nilai_rata": 67.5,
+              "matkul_sumber": "pertemuan (rata 2pt)",
+              "total_poin": 0,
+              "poin_normal": 50,
+              "skor": 58.75,
+              "poin": 0
+            }
+          ]
+        },
+        {
+          "no": 4,
+          "nama": "Kelompok 4",
+          "anggota": [
+            {
+              "no_induk": "2627002001",
+              "nama": "Abdirahman Mustakim",
+              "username": "abdirahman_678",
+              "nilai_rata": 96,
+              "matkul_sumber": "pertemuan (rata 2pt)",
+              "total_poin": 0,
+              "poin_normal": 50,
+              "skor": 73,
+              "poin": 0
+            },
+            {
+              "no_induk": "2627002019",
+              "nama": "Rizky Ramadhan Al Faruqi",
+              "username": null,
+              "nilai_rata": 95,
+              "matkul_sumber": "pertemuan (rata 2pt)",
+              "total_poin": 0,
+              "poin_normal": 50,
+              "skor": 72.5,
+              "poin": 0
+            },
+            {
+              "no_induk": "2627002013",
+              "nama": "Muhammad Ibrahim Annaqiib",
+              "username": null,
+              "nilai_rata": 82.5,
+              "matkul_sumber": "pertemuan (rata 2pt)",
+              "total_poin": 0,
+              "poin_normal": 50,
+              "skor": 66.25,
+              "poin": 0
+            },
+            {
+              "no_induk": "2627002020",
+              "nama": "Sulthan Malikussaleh",
+              "username": null,
+              "nilai_rata": 70,
+              "matkul_sumber": "pertemuan (rata 2pt)",
+              "total_poin": 0,
+              "poin_normal": 50,
+              "skor": 60,
+              "poin": 0
+            }
+          ]
+        },
+        {
+          "no": 5,
+          "nama": "Kelompok 5",
+          "anggota": [
+            {
+              "no_induk": "2627002015",
+              "nama": "Muhammad Iqbal Jauhar Multazam",
+              "username": null,
+              "nilai_rata": 95,
+              "matkul_sumber": "pertemuan (rata 2pt)",
+              "total_poin": 0,
+              "poin_normal": 50,
+              "skor": 72.5,
+              "poin": 0
+            },
+            {
+              "no_induk": "2627002018",
+              "nama": "Rasya Rahman",
+              "username": "abibsss",
+              "nilai_rata": 95,
+              "matkul_sumber": "pertemuan (rata 2pt)",
+              "total_poin": 0,
+              "poin_normal": 50,
+              "skor": 72.5,
+              "poin": 0
+            },
+            {
+              "no_induk": "2627002006",
+              "nama": "Farrel Syafiq Aidawan",
+              "username": "FarrelSyafiq",
+              "nilai_rata": 75,
+              "matkul_sumber": "pertemuan (rata 2pt)",
+              "total_poin": 0,
+              "poin_normal": 50,
+              "skor": 62.5,
+              "poin": 0
+            },
+            {
+              "no_induk": "2627002005",
+              "nama": "Farras Dahyal Afkar",
+              "username": "HambaAllah4528",
+              "nilai_rata": 72.5,
+              "matkul_sumber": "pertemuan (rata 2pt)",
+              "total_poin": 0,
+              "poin_normal": 50,
+              "skor": 61.25,
+              "poin": 0
+            }
+          ]
+        }
+      ],
+      "dibuat_oleh": "sukmax31",
+      "dibuat_at": 1789358993763,
+      "status": "aktif",
+      "peer_reviews": []
+    }
+  ]
+}

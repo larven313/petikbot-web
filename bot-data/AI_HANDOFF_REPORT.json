@@ -1,0 +1,29 @@
+{
+  "schema": "petik-ai-handoff/v1",
+  "generatedAt": "2026-12-11T03:55:53.564Z",
+  "project": "PeTIK Telegram Bot & Web Admin Dashboard",
+  "patternGuideFile": "AI_AGENT_PATTERNS.md",
+  "dataDirectory": "bot-data",
+  "architectureSummary": {
+    "stack": "React 19 + Vite + Tailwind v4 (src/) & Express + TypeScript (server/)",
+    "storage": "Multi-file native bot JSON store with mtimeMs auto-reload (server/store.ts)",
+    "roles": [
+      "superadmin",
+      "dosen",
+      "santri"
+    ],
+    "fallbackIdentities": "user_<telegram_id> or ptk_<id> for users without public @username",
+    "sensitiveActionPolicy": "Any state-mutating AI recommendation requires explicit Super Admin approval with Problem, Solution, and Impact fields before execution."
+  },
+  "stats": {
+    "totalErrors": 0,
+    "openErrors": 0,
+    "resolvedErrors": 0,
+    "aiAgentRuns": 0,
+    "pendingApprovals": 0
+  },
+  "openErrors": [],
+  "recentlyResolvedErrors": [],
+  "pendingApprovals": [],
+  "aiAgentRuns": []
+}

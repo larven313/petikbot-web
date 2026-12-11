@@ -1,0 +1,6 @@
+{
+  "name": "PeTIK Bot Admin",
+  "description": "Web Admin Dashboard untuk mengelola bot Telegram PeTIK: nilai akademik, poin, hadiah, presensi, mengajar teman, kelompok, assesmen, broadcast, dan jadwal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

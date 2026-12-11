@@ -1,0 +1,2609 @@
+import fs from "fs";
+import path from "path";
+import express from "express";
+import {
+  requireStaff,
+  requireSuperAdmin,
+  labelLevel,
+  type AuthedRequest,
+} from "./auth";
+import {
+  getDb,
+  saveDb,
+  writeLog,
+  recalcAllNilai,
+  getKelasTersedia,
+  getSantriDenganNilai,
+  bagiKelompokSnakeDraft,
+  todayWibKey,
+  KELAS_KE_JURUSAN,
+  isFallbackHandle,
+} from "./store";
+import {
+  buildHandoffMarkdown,
+  buildHandoffPayload,
+  clearResolvedErrorEntries,
+  readAiAgentStore,
+  readErrorStore,
+  recordError,
+  reopenErrorEntry,
+  resolveErrorEntry,
+} from "./errorLogger";
+import {
+  decideApprovalRequest,
+  inspectSystemHealth,
+  runAiAgentAnalysis,
+} from "./aiAgent";
+import { dispatchTelegramMessage, isLiveTelegramConfigured } from "./telegram";
+import {
+  assignUsernameAndSync,
+  dismissUsernameReminder,
+  ensureFallbackIdentity,
+  findBotUserByIdentifier,
+  formatTelegramMention,
+  getCanonicalHandle,
+  getUserDisplayName,
+  linkUserToSantriNilai,
+  registerOrSyncTelegramUser,
+  restoreUsernameReminder,
+  runDailyUsernameReminders,
+  sendUsernameReminderToUser,
+} from "./usernameReminder";
+import type { NotifMode, PresensiStatus, SantriNilai } from "./types";
+
+const MODE_VALID: NotifMode[] = ["user_dan_grup", "user_saja", "grup_saja", "tidak"];
+
+function findUserForSantri(santri: {
+  username?: string | null;
+  backup_id?: string | null;
+  chat_id?: number | null;
+  no_induk?: string | null;
+}) {
+  const db = getDb();
+  return db.users.find((u) => {
+    if (santri.chat_id && u.id === santri.chat_id) return true;
+    if (santri.username && u.username && u.username.toLowerCase() === santri.username.toLowerCase()) return true;
+    if (santri.backup_id && (u.backup_id || `ptk_${u.id}`).toLowerCase() === santri.backup_id.toLowerCase()) return true;
+    if (santri.no_induk && u.no_induk === santri.no_induk) return true;
+    return false;
+  });
+}
+
+function getDaftarSantriGabungan() {
+  const db = getDb();
+  const hasil: Array<{
+    key: string;
+    nama: string;
+    username: string | null;
+    backup_id: string | null;
+    chat_id: number | null;
+    no_induk: string | null;
+    kelas: string | null;
+    hasUsername: boolean;
+  }> = [];
+  const seen = new Set<string>();
+
+  for (const m of db.nilai) {
+    for (const ko of m.kelas || []) {
+      for (const [kelasKey, arr] of Object.entries(ko)) {
+        if (!Array.isArray(arr)) continue;
+        for (const s of arr) {
+          const linkedUser = findUserForSantri(s);
+          const backupId = linkedUser ? ensureFallbackIdentity(linkedUser) : s.backup_id || null;
+          const uname = linkedUser?.username || s.username || null;
+          const handleKey = uname || backupId || s.no_induk || s.nama;
+          const dedupeKey = handleKey.toLowerCase();
+          if (seen.has(dedupeKey)) continue;
+          seen.add(dedupeKey);
+          hasil.push({
+            key: handleKey,
+            nama: s.nama,
+            username: uname,
+            backup_id: backupId,
+            chat_id: linkedUser?.id || s.chat_id || null,
+            no_induk: s.no_induk,
+            kelas: kelasKey,
+            hasUsername: Boolean(uname),
+          });
+        }
+      }
+    }
+  }
+
+  for (const u of db.users) {
+    const backupId = ensureFallbackIdentity(u);
+    const handleKey = u.username || backupId;
+    const dedupeKey = handleKey.toLowerCase();
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+    hasil.push({
+      key: handleKey,
+      nama: getUserDisplayName(u),
+      username: u.username || null,
+      backup_id: backupId,
+      chat_id: u.id,
+      no_induk: u.no_induk || null,
+      kelas: null,
+      hasUsername: Boolean(u.username),
+    });
+  }
+
+  return hasil.sort((a, b) => a.nama.localeCompare(b.nama));
+}
+
+function cariInfoSantri(identifier: string) {
+  const db = getDb();
+  const clean = String(identifier || "").replace(/^@/, "").trim();
+  const lower = clean.toLowerCase();
+  const botUser = findBotUserByIdentifier(clean);
+
+  for (const m of db.nilai) {
+    for (const ko of m.kelas || []) {
+      for (const arr of Object.values(ko)) {
+        if (!Array.isArray(arr)) continue;
+        const found = arr.find(
+          (s) =>
+            (s.username || "").toLowerCase() === lower ||
+            (s.backup_id || "").toLowerCase() === lower ||
+            (botUser && s.chat_id === botUser.id) ||
+            (botUser?.no_induk && s.no_induk === botUser.no_induk),
+        );
+        if (found) {
+          return {
+            nama: found.nama,
+            noInduk: found.no_induk,
+            chatId: found.chat_id || botUser?.id || null,
+            backupId: found.backup_id || (botUser ? ensureFallbackIdentity(botUser) : null),
+            username: found.username || botUser?.username || null,
+          };
+        }
+      }
+    }
+  }
+  if (botUser) {
+    return {
+      nama: getUserDisplayName(botUser),
+      noInduk: botUser.no_induk || null,
+      chatId: botUser.id,
+      backupId: ensureFallbackIdentity(botUser),
+      username: botUser.username || null,
+    };
+  }
+  return { nama: clean, noInduk: null, chatId: null, backupId: null, username: clean || null };
+}
+
+function detectMapelHariIni(dateKey: string) {
+  const db = getDb();
+  const liburKw = ["libur", "cuti", "natal", "idul", "imlek", "nyepi", "isra", "maulid", "buruh", "tahun baru", "hari raya"];
+  for (const j of db.jadwal) {
+    if (!j.peminatan?.includes("Web")) continue;
+    for (const w of j.jadwal_mingguan || []) {
+      const h = (w.jadwal_harian || []).find((x) => x.tanggal === dateKey);
+      if (h) {
+        const isLibur = liburKw.some((k) => (h.mapel || "").toLowerCase().includes(k));
+        return { mapel: h.mapel, isLibur };
+      }
+    }
+  }
+  return null;
+}
+
+function calcRekapPresensi(dateKey: string) {
+  const db = getDb();
+  const sesi = db.presensi.find((s) => s.dateKey === dateKey);
+  if (!sesi) return { hadir: 0, terlambat: 0, izin: 0, alpha: 0, list: [] };
+  const list = sesi.peserta || [];
+  return {
+    hadir: list.filter((p) => p.status === "hadir").length,
+    terlambat: list.filter((p) => p.status === "terlambat").length,
+    izin: list.filter((p) => p.status === "izin").length,
+    alpha: list.filter((p) => p.status === "alpha").length,
+    list,
+  };
+}
+
+function tambahPoinInternal(
+  identifier: string,
+  jumlah: number,
+  alasan: string,
+  dari: string,
+  namaOpt?: string | null,
+  noIndukOpt?: string | null,
+) {
+  const db = getDb();
+  const clean = identifier.replace(/^@/, "").trim();
+  const lower = clean.toLowerCase();
+  const botUser = findBotUserByIdentifier(clean);
+  const canonical = botUser ? getCanonicalHandle(botUser) : clean;
+  const backupId = botUser ? ensureFallbackIdentity(botUser) : null;
+
+  let entry = db.poin.find(
+    (p) =>
+      p.username.toLowerCase() === lower ||
+      p.username.toLowerCase() === canonical.toLowerCase() ||
+      (p.backup_id && p.backup_id.toLowerCase() === lower) ||
+      (botUser && p.chat_id === botUser.id),
+  );
+  if (!entry) {
+    const info = cariInfoSantri(clean);
+    entry = {
+      username: canonical,
+      backup_id: backupId || info.backupId,
+      chat_id: botUser?.id || info.chatId,
+      nama: namaOpt || info.nama || canonical,
+      no_induk: noIndukOpt || info.noInduk || null,
+      total_poin: 0,
+      riwayat: [],
+    };
+    db.poin.push(entry);
+  } else if (botUser) {
+    entry.chat_id = botUser.id;
+    entry.backup_id = backupId;
+    if (botUser.username) entry.username = botUser.username;
+  }
+
+  entry.total_poin += jumlah;
+  entry.riwayat.push({
+    id: `pt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    poin: jumlah,
+    alasan,
+    dari,
+    at: Date.now(),
+  });
+  saveDb();
+  return { ok: true as const, total: entry.total_poin, entry, handle: entry.username };
+}
+
+function kurangiPoinInternal(identifier: string, jumlah: number, alasan: string, dari: string) {
+  const db = getDb();
+  const clean = identifier.replace(/^@/, "").trim();
+  const lower = clean.toLowerCase();
+  const botUser = findBotUserByIdentifier(clean);
+
+  const entry = db.poin.find(
+    (p) =>
+      p.username.toLowerCase() === lower ||
+      (p.backup_id && p.backup_id.toLowerCase() === lower) ||
+      (botUser && p.chat_id === botUser.id),
+  );
+  if (!entry) return { ok: false as const, reason: `${clean} belum memiliki catatan poin.` };
+  entry.total_poin = Math.max(0, entry.total_poin - jumlah);
+  entry.riwayat.push({
+    id: `pt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    poin: -jumlah,
+    alasan,
+    dari,
+    at: Date.now(),
+  });
+  saveDb();
+  return { ok: true as const, total: entry.total_poin, entry };
+}
+
+async function notifPoin(identifier: string, jumlah: number, alasan: string, total: number, dari: string, modeOverride?: NotifMode) {
+  const db = getDb();
+  const modeAktif = modeOverride || db.poinNotifMode[dari.toLowerCase()] || "user_dan_grup";
+  if (modeAktif === "tidak") return;
+
+  const user = findBotUserByIdentifier(identifier);
+  const label = user ? (user.username ? `@${user.username}` : `${getUserDisplayName(user)} (${ensureFallbackIdentity(user)})`) : identifier;
+  const sebelum = total - jumlah;
+  const isPlus = jumlah > 0;
+  const perubahan = isPlus ? `+${jumlah}` : `${jumlah}`;
+  const judul = isPlus ? "Kamu dapat poin!" : "Poin kamu dikurangi";
+
+  const pesan =
+    `${isPlus ? "🟢" : "🔴"} <b>${judul}</b>\n` +
+    `📝 <b>Alasan:</b> ${alasan}\n` +
+    `👤 <b>Dari:</b> @${dari}\n` +
+    `💰 <b>Sebelum:</b> ${sebelum} poin · <b>Perubahan:</b> ${perubahan} · <b>Sekarang:</b> ${total} poin` +
+    (user && !user.username
+      ? `\n\n💡 <i>Pasang @username Telegram kamu agar lebih mudah menukar poin dengan hadiah di bot.</i>`
+      : "");
+
+  if ((modeAktif === "user_saja" || modeAktif === "user_dan_grup") && user) {
+    await dispatchTelegramMessage({
+      chatId: user.id,
+      targetLabel: label,
+      type: "notif",
+      text: pesan,
+      userId: user.id,
+    });
+  }
+
+  if (modeAktif === "grup_saja" || modeAktif === "user_dan_grup") {
+    const grup = db.groups.find((g) => !user?.jurusan || g.jurusan === user.jurusan) || db.groups[0];
+    if (grup) {
+      await dispatchTelegramMessage({
+        chatId: grup.id,
+        targetLabel: grup.title,
+        type: "notif",
+        text: `${isPlus ? "🎉" : "⚠️"} <b>Update Poin Santri</b>\n${formatTelegramMention(user, label)}: <b>${perubahan} poin</b> (${alasan}) — Total: <b>${total}</b>`,
+      });
+    }
+  }
+}
+
+function scoreToLetter(avg: number | null): string | null {
+  if (avg === null || avg === undefined || isNaN(avg)) return null;
+  if (avg >= 85) return "A";
+  if (avg >= 80) return "A-";
+  if (avg >= 75) return "B+";
+  if (avg >= 70) return "B";
+  if (avg >= 65) return "B-";
+  if (avg >= 60) return "C+";
+  if (avg >= 55) return "C";
+  if (avg >= 50) return "C-";
+  if (avg >= 40) return "D";
+  return "E";
+}
+
+function getSantriHandle(s: { username?: string | null; backup_id?: string | null; chat_id?: number | null }) {
+  if (s.username) return `@${s.username}`;
+  if (s.backup_id) return s.backup_id;
+  if (s.chat_id) return `ptk_${s.chat_id}`;
+  return "belum tertaut";
+}
+
+function buildPersonalSantriStats(
+  targetIdentifier: string,
+  poinLeaderboard: Array<{
+    rank: number;
+    key: string;
+    username: string | null;
+    backup_id: string | null;
+    nama: string;
+    no_induk: string | null;
+    total_poin: number;
+  }>,
+) {
+  const db = getDb();
+  const clean = targetIdentifier.replace(/^@/, "").trim().toLowerCase();
+  const botUser = findBotUserByIdentifier(clean);
+
+  const matchesSantri = (s: SantriNilai) => {
+    if (botUser?.no_induk && s.no_induk === botUser.no_induk) return true;
+    if (botUser?.id && s.chat_id === botUser.id) return true;
+    if ((s.no_induk || "").toLowerCase() === clean) return true;
+    if ((s.username || "").toLowerCase() === clean) return true;
+    if ((s.backup_id || "").toLowerCase() === clean) return true;
+    if (botUser?.username && (s.username || "").toLowerCase() === botUser.username.toLowerCase()) return true;
+    if (botUser?.backup_id && (s.backup_id || "").toLowerCase() === botUser.backup_id.toLowerCase()) return true;
+    return false;
+  };
+
+  let resolvedNama = botUser ? getUserDisplayName(botUser) : targetIdentifier;
+  let resolvedNoInduk: string | null = botUser?.no_induk || null;
+  let resolvedHandle = botUser ? getCanonicalHandle(botUser) : targetIdentifier;
+  let resolvedKelas: string | null = null;
+
+  const matkulEntries: Array<{
+    matkul: string;
+    dosen: string;
+    kelas: string;
+    rataRata: number | null;
+    huruf: string | null;
+    peringkat: number | null;
+    totalPesertaKelas: number;
+    classAverage: number | null;
+    gapVsClass: number | null;
+    strengths: Array<{ label: string; score: number; komentar: string }>;
+    weaknesses: Array<{ label: string; score: number | null; komentar: string; reason: string }>;
+    breakdown: Array<{
+      key: string;
+      label: string;
+      score: number | null;
+      classAvg: number | null;
+      komentar: string;
+      status: "bagus" | "cukup" | "kurang" | "kosong";
+    }>;
+  }> = [];
+
+  for (const m of db.nilai) {
+    for (const ko of m.kelas || []) {
+      for (const [kelasKey, arr] of Object.entries(ko)) {
+        if (!Array.isArray(arr)) continue;
+        const found = arr.find(matchesSantri);
+        if (!found) continue;
+
+        resolvedNama = found.nama || resolvedNama;
+        resolvedNoInduk = found.no_induk || resolvedNoInduk;
+        resolvedKelas = kelasKey.toUpperCase();
+        if (found.username) resolvedHandle = `@${found.username}`;
+        else if (found.backup_id) resolvedHandle = found.backup_id;
+
+        const classAvgs = arr
+          .map((x) => x["rata-rata"])
+          .filter((v): v is number => v !== null && v !== undefined && !isNaN(v));
+        const classAverage = classAvgs.length
+          ? +(classAvgs.reduce((a, b) => a + b, 0) / classAvgs.length).toFixed(1)
+          : null;
+
+        // Per-column class averages to detect missing assignments vs inactive columns
+        const colScores = new Map<string, number[]>();
+        for (const peer of arr) {
+          for (const [pKey, pv] of Object.entries(peer.nilai_pertemuan || {})) {
+            if (pv?.nilai !== null && pv?.nilai !== undefined && !isNaN(Number(pv.nilai))) {
+              if (!colScores.has(pKey)) colScores.set(pKey, []);
+              colScores.get(pKey)!.push(Number(pv.nilai));
+            }
+          }
+        }
+
+        const pKeys = Object.keys(found.nilai_pertemuan || {}).sort((a, b) => Number(a) - Number(b));
+        const breakdown: Array<{
+          key: string;
+          label: string;
+          score: number | null;
+          classAvg: number | null;
+          komentar: string;
+          status: "bagus" | "cukup" | "kurang" | "kosong";
+        }> = [];
+
+        const scoredItems: Array<{ label: string; score: number; komentar: string }> = [];
+        const weakItems: Array<{ label: string; score: number | null; komentar: string; reason: string }> = [];
+
+        for (const pKey of pKeys) {
+          const item = found.nilai_pertemuan[pKey];
+          const val = item?.nilai !== null && item?.nilai !== undefined && !isNaN(Number(item.nilai))
+            ? Number(item.nilai)
+            : null;
+          const kom = (item?.komentar || "").trim();
+          const peerVals = colScores.get(pKey) || [];
+          const colAvg = peerVals.length ? +(peerVals.reduce((a, b) => a + b, 0) / peerVals.length).toFixed(1) : null;
+
+          const status: "bagus" | "cukup" | "kurang" | "kosong" =
+            val === null ? "kosong" : val >= 80 ? "bagus" : val >= 65 ? "cukup" : "kurang";
+
+          breakdown.push({
+            key: `P${pKey}`,
+            label: `P${pKey}`,
+            score: val,
+            classAvg: colAvg,
+            komentar: kom,
+            status,
+          });
+
+          if (val !== null) {
+            scoredItems.push({ label: `Pertemuan ${pKey}`, score: val, komentar: kom });
+            if (val < 70 || /kurang|salah|indikasi|telat|revisi/i.test(kom)) {
+              weakItems.push({
+                label: `Pertemuan ${pKey}`,
+                score: val,
+                komentar: kom,
+                reason:
+                  val === 0
+                    ? "Nilai 0 (belum mengumpulkan / tidak lulus)"
+                    : val < 70
+                      ? `Di bawah target kelulusan (${val}/100)`
+                      : `Catatan dosen: ${kom}`,
+              });
+            }
+          } else if (peerVals.length >= Math.max(2, Math.floor(arr.length * 0.25))) {
+            weakItems.push({
+              label: `Pertemuan ${pKey}`,
+              score: null,
+              komentar: kom,
+              reason: `Belum ada nilai padahal rata-rata kelas ${colAvg ?? "-"} (${peerVals.length} santri sudah dinilai)`,
+            });
+          }
+        }
+
+        const ujian = found.ujian || {};
+        const examPairs: Array<[string, number | null | undefined]> = [
+          ["UTS Quiz", found.uts_quiz ?? ujian.uts_quiz],
+          ["UTS Praktik", found.uts_praktik ?? ujian.uts_praktik],
+          ["UAS Quiz", found.uas_quiz ?? ujian.uas_quiz],
+          ["UAS Praktik", found.uas_praktik ?? ujian.uas_praktik],
+        ];
+        for (const [label, val] of examPairs) {
+          if (val !== null && val !== undefined && !isNaN(Number(val))) {
+            const num = Number(val);
+            breakdown.push({
+              key: label,
+              label,
+              score: num,
+              classAvg: null,
+              komentar: "",
+              status: num >= 80 ? "bagus" : num >= 65 ? "cukup" : "kurang",
+            });
+            scoredItems.push({ label, score: num, komentar: "" });
+            if (num < 70) {
+              weakItems.push({
+                label,
+                score: num,
+                komentar: "",
+                reason: `Skor ujian ${num}/100 perlu ditingkatkan`,
+              });
+            }
+          }
+        }
+
+        const strengths = [...scoredItems]
+          .filter((x) => x.score >= 75)
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 4);
+        const weaknesses = [...weakItems]
+          .sort((a, b) => (a.score ?? -1) - (b.score ?? -1))
+          .slice(0, 5);
+
+        const rata = found["rata-rata"] ?? null;
+        const gapVsClass =
+          rata !== null && classAverage !== null ? +(rata - classAverage).toFixed(1) : null;
+
+        matkulEntries.push({
+          matkul: m.matkul,
+          dosen: m.dosen,
+          kelas: kelasKey.toUpperCase(),
+          rataRata: rata,
+          huruf: found.huruf ?? scoreToLetter(rata),
+          peringkat: found.peringkat ?? null,
+          totalPesertaKelas: arr.length,
+          classAverage,
+          gapVsClass,
+          strengths,
+          weaknesses,
+          breakdown,
+        });
+      }
+    }
+  }
+
+  const poinMatch = poinLeaderboard.find(
+    (p) =>
+      (resolvedNoInduk && p.no_induk === resolvedNoInduk) ||
+      (p.username && p.username.toLowerCase() === clean) ||
+      (p.backup_id && p.backup_id.toLowerCase() === clean) ||
+      p.key.toLowerCase() === clean,
+  );
+
+  const validAvgs = matkulEntries
+    .map((e) => e.rataRata)
+    .filter((v): v is number => v !== null && !isNaN(v));
+  const overallRataRata = validAvgs.length
+    ? +(validAvgs.reduce((a, b) => a + b, 0) / validAvgs.length).toFixed(1)
+    : null;
+
+  const sortedMatkuls = [...matkulEntries].sort((a, b) => (b.rataRata ?? -1) - (a.rataRata ?? -1));
+  const bestMatkul = sortedMatkuls[0]
+    ? {
+        matkul: sortedMatkuls[0].matkul,
+        rataRata: sortedMatkuls[0].rataRata,
+        huruf: sortedMatkuls[0].huruf,
+        gapVsClass: sortedMatkuls[0].gapVsClass,
+      }
+    : null;
+  const weakestMatkul = sortedMatkuls.length > 1
+    ? {
+        matkul: sortedMatkuls[sortedMatkuls.length - 1].matkul,
+        rataRata: sortedMatkuls[sortedMatkuls.length - 1].rataRata,
+        huruf: sortedMatkuls[sortedMatkuls.length - 1].huruf,
+        gapVsClass: sortedMatkuls[sortedMatkuls.length - 1].gapVsClass,
+      }
+    : bestMatkul;
+
+  const strengthSummary: string[] = [];
+  const weaknessSummary: string[] = [];
+
+  for (const me of matkulEntries) {
+    if (me.strengths.length) {
+      const topLabels = me.strengths.slice(0, 3).map((s) => `${s.label} (${s.score})`).join(", ");
+      const gapText =
+        me.gapVsClass !== null && me.gapVsClass > 0
+          ? ` — ${me.gapVsClass} poin di atas rata-rata kelas`
+          : "";
+      strengthSummary.push(`${me.matkul}: Unggul di ${topLabels}${gapText}.`);
+    }
+    if (me.weaknesses.length) {
+      const lowLabels = me.weaknesses
+        .slice(0, 3)
+        .map((w) => `${w.label} (${w.score !== null ? w.score : "Belum diisi"})`)
+        .join(", ");
+      weaknessSummary.push(`${me.matkul}: Perlu perbaikan di ${lowLabels}.`);
+    }
+  }
+
+  return {
+    santri: {
+      nama: resolvedNama,
+      no_induk: resolvedNoInduk,
+      handle: resolvedHandle,
+      kelas: resolvedKelas,
+      totalPoin: poinMatch?.total_poin ?? 0,
+      poinRank: poinMatch?.rank ?? null,
+      totalPoinParticipants: poinLeaderboard.length,
+    },
+    overallRataRata,
+    overallHuruf: scoreToLetter(overallRataRata),
+    bestMatkul,
+    weakestMatkul,
+    strengthSummary,
+    weaknessSummary,
+    matkuls: matkulEntries,
+  };
+}
+
+export function createApiRouter() {
+  const router = express.Router();
+
+  const SANTRI_ALLOWED_GET = new Set([
+    "/overview",
+    "/nilai",
+    "/poin",
+    "/hadiah",
+    "/kelompok",
+    "/assesmen",
+    "/jadwal",
+  ]);
+
+  router.use((req: AuthedRequest, res, next) => {
+    if (!req.adminUser?.isSantri) return next();
+    if (req.method === "POST" && req.path === "/errors/report-client") return next();
+    if (req.method === "GET" && SANTRI_ALLOWED_GET.has(req.path)) return next();
+    return res.status(403).json({ ok: false, message: "Akses ditolak: fitur ini khusus Admin atau Dosen." });
+  });
+
+  /* ── 1. OVERVIEW, LEADERBOARD, SCORE ANALYTICS, LOGS & TELEGRAM OUTBOX ── */
+  router.get("/overview", (req: AuthedRequest, res) => {
+    const db = getDb();
+    const user = req.adminUser!;
+    const uname = user.username.toLowerCase();
+    const requestedMatkul = typeof req.query.matkul === "string" ? req.query.matkul.trim() : "";
+    const requestedSantri = typeof req.query.santri === "string" ? req.query.santri.trim() : "";
+
+    const matkulStats = db.nilai.map((m) => {
+      let totalSantri = 0;
+      let sudahTautkan = 0;
+      let nilaiTerisi = 0;
+      let nilaiTotal = 0;
+      for (const ko of m.kelas || []) {
+        for (const arr of Object.values(ko)) {
+          if (!Array.isArray(arr)) continue;
+          for (const s of arr) {
+            totalSantri++;
+            if (s.username || s.chat_id || s.backup_id) sudahTautkan++;
+            for (const v of Object.values(s.nilai_pertemuan || {})) {
+              nilaiTotal++;
+              if (v?.nilai !== null && v?.nilai !== undefined) nilaiTerisi++;
+            }
+          }
+        }
+      }
+      return { matkul: m.matkul, dosen: m.dosen, totalSantri, sudahTautkan, nilaiTerisi, nilaiTotal };
+    });
+
+    // Leaderboard poin (for Admin, Dosen, and Santri/User)
+    const poinLeaderboard = [...db.poin]
+      .sort((a, b) => b.total_poin - a.total_poin)
+      .map((p, idx) => {
+        const isSelf =
+          user.isSantri &&
+          ((user.noInduk && p.no_induk === user.noInduk) ||
+            p.username.toLowerCase() === uname ||
+            (p.backup_id && p.backup_id.toLowerCase() === uname) ||
+            (user.userId && p.chat_id === user.userId));
+        return {
+          rank: idx + 1,
+          key: p.username,
+          username: isFallbackHandle(p.username) ? null : p.username,
+          backup_id: p.backup_id || (isFallbackHandle(p.username) ? p.username : null),
+          nama: p.nama,
+          no_induk: p.no_induk ?? null,
+          total_poin: p.total_poin,
+          riwayatCount: p.riwayat?.length || 0,
+          isSelf: Boolean(isSelf),
+        };
+      });
+
+    // Determine taught matkuls for Dosen/Admin
+    const availableMatkuls = db.nilai.map((m) => m.matkul);
+    const ampuFromConfig = db.matkulAmpu[uname] || [];
+    const taughtSet = new Set<string>(ampuFromConfig);
+    for (const m of db.nilai) {
+      if (
+        m.dosen &&
+        (m.dosen.toLowerCase().includes(user.displayName.toLowerCase()) ||
+          m.dosen.toLowerCase().includes(uname))
+      ) {
+        taughtSet.add(m.matkul);
+      }
+    }
+    const taughtMatkuls = availableMatkuls.filter((mk) => taughtSet.has(mk));
+
+    const defaultMatkul = user.isDosen
+      ? taughtMatkuls[0] || availableMatkuls[0] || "__all__"
+      : "__all__";
+    const selectedMatkul =
+      requestedMatkul === "__all__" || availableMatkuls.includes(requestedMatkul)
+        ? requestedMatkul
+        : defaultMatkul;
+
+    const matkulChampions = db.nilai.map((m) => {
+      const allSantri: Array<{ s: SantriNilai; kelas: string }> = [];
+      for (const ko of m.kelas || []) {
+        for (const [kKey, arr] of Object.entries(ko)) {
+          if (!Array.isArray(arr)) continue;
+          for (const s of arr) allSantri.push({ s, kelas: kKey.toUpperCase() });
+        }
+      }
+      const valid = allSantri
+        .filter((x) => x.s["rata-rata"] !== null && x.s["rata-rata"] !== undefined)
+        .sort((a, b) => (b.s["rata-rata"] ?? -1) - (a.s["rata-rata"] ?? -1));
+      const top = valid[0];
+      const classAverage = valid.length
+        ? +(valid.reduce((acc, x) => acc + (x.s["rata-rata"] ?? 0), 0) / valid.length).toFixed(1)
+        : null;
+      return {
+        matkul: m.matkul,
+        dosen: m.dosen,
+        isTaughtByUser: taughtSet.has(m.matkul),
+        topSantriNama: top?.s.nama || "-",
+        topHandle: top ? getSantriHandle(top.s) : "-",
+        topRataRata: top?.s["rata-rata"] ?? null,
+        topHuruf: top?.s.huruf || scoreToLetter(top?.s["rata-rata"] ?? null),
+        classAverage,
+        totalSantri: allSantri.length,
+      };
+    });
+
+    type TopStudentRow = {
+      rank: number;
+      nama: string;
+      no_induk: string;
+      handle: string;
+      kelas: string;
+      matkulCount: number;
+      matkulLabel: string;
+      rataRata: number;
+      huruf: string | null;
+      nilaiTerisi: number;
+      isSelf: boolean;
+    };
+
+    let topStudents: TopStudentRow[] = [];
+    if (selectedMatkul === "__all__") {
+      const aggMap = new Map<
+        string,
+        {
+          nama: string;
+          no_induk: string;
+          handle: string;
+          kelas: string;
+          sum: number;
+          count: number;
+          terisi: number;
+          isSelf: boolean;
+          bestMatkul: string;
+          bestVal: number;
+        }
+      >();
+      for (const m of db.nilai) {
+        for (const ko of m.kelas || []) {
+          for (const [kKey, arr] of Object.entries(ko)) {
+            if (!Array.isArray(arr)) continue;
+            for (const s of arr) {
+              if (s["rata-rata"] === null || s["rata-rata"] === undefined) continue;
+              const idKey = (s.no_induk || s.nama).toLowerCase();
+              const filled = Object.values(s.nilai_pertemuan || {}).filter(
+                (v) => v?.nilai !== null && v?.nilai !== undefined,
+              ).length;
+              const isSelf = Boolean(
+                user.isSantri &&
+                  ((user.noInduk && s.no_induk === user.noInduk) ||
+                    (s.username && s.username.toLowerCase() === uname) ||
+                    (s.backup_id && s.backup_id.toLowerCase() === uname) ||
+                    (user.userId && s.chat_id === user.userId)),
+              );
+              const cur = aggMap.get(idKey) || {
+                nama: s.nama,
+                no_induk: s.no_induk,
+                handle: getSantriHandle(s),
+                kelas: kKey.toUpperCase(),
+                sum: 0,
+                count: 0,
+                terisi: 0,
+                isSelf,
+                bestMatkul: m.matkul,
+                bestVal: -1,
+              };
+              cur.sum += s["rata-rata"];
+              cur.count += 1;
+              cur.terisi += filled;
+              if (s["rata-rata"] > cur.bestVal) {
+                cur.bestVal = s["rata-rata"];
+                cur.bestMatkul = m.matkul;
+              }
+              aggMap.set(idKey, cur);
+            }
+          }
+        }
+      }
+      topStudents = [...aggMap.values()]
+        .map((item) => {
+          const avg = +(item.sum / item.count).toFixed(1);
+          return {
+            rank: 0,
+            nama: item.nama,
+            no_induk: item.no_induk,
+            handle: item.handle,
+            kelas: item.kelas,
+            matkulCount: item.count,
+            matkulLabel: `Terbaik: ${item.bestMatkul}`,
+            rataRata: avg,
+            huruf: scoreToLetter(avg),
+            nilaiTerisi: item.terisi,
+            isSelf: item.isSelf,
+          };
+        })
+        .sort((a, b) => b.rataRata - a.rataRata || b.nilaiTerisi - a.nilaiTerisi)
+        .map((row, idx) => ({ ...row, rank: idx + 1 }));
+    } else {
+      const targetMatkul = db.nilai.find((m) => m.matkul === selectedMatkul);
+      const rows: TopStudentRow[] = [];
+      for (const ko of targetMatkul?.kelas || []) {
+        for (const [kKey, arr] of Object.entries(ko)) {
+          if (!Array.isArray(arr)) continue;
+          for (const s of arr) {
+            if (s["rata-rata"] === null || s["rata-rata"] === undefined) continue;
+            const filled = Object.values(s.nilai_pertemuan || {}).filter(
+              (v) => v?.nilai !== null && v?.nilai !== undefined,
+            ).length;
+            const isSelf = Boolean(
+              user.isSantri &&
+                ((user.noInduk && s.no_induk === user.noInduk) ||
+                  (s.username && s.username.toLowerCase() === uname) ||
+                  (s.backup_id && s.backup_id.toLowerCase() === uname) ||
+                  (user.userId && s.chat_id === user.userId)),
+            );
+            rows.push({
+              rank: 0,
+              nama: s.nama,
+              no_induk: s.no_induk,
+              handle: getSantriHandle(s),
+              kelas: kKey.toUpperCase(),
+              matkulCount: 1,
+              matkulLabel: targetMatkul?.matkul || selectedMatkul,
+              rataRata: s["rata-rata"],
+              huruf: s.huruf || scoreToLetter(s["rata-rata"]),
+              nilaiTerisi: filled,
+              isSelf,
+            });
+          }
+        }
+      }
+      topStudents = rows
+        .sort((a, b) => b.rataRata - a.rataRata || b.nilaiTerisi - a.nilaiTerisi)
+        .map((row, idx) => ({ ...row, rank: idx + 1 }));
+    }
+
+    const santriDirectory = !user.isSantri
+      ? getDaftarSantriGabungan()
+          .filter((s) => s.no_induk)
+          .map((s) => ({ key: s.no_induk || s.key, nama: s.nama, no_induk: s.no_induk }))
+      : [];
+
+    const personalTarget = user.isSantri
+      ? user.noInduk || user.username
+      : requestedSantri || "";
+    const personalStats = personalTarget
+      ? buildPersonalSantriStats(personalTarget, poinLeaderboard)
+      : null;
+
+    const tanpaUsernameUsers = db.users.filter((u) => !u.username);
+    const errStore = !user.isSantri ? readErrorStore() : { errors: [] };
+    const aiStore = !user.isSantri ? readAiAgentStore() : { runs: [], approvals: [] };
+    const openErrors = errStore.errors.filter((e) => !e.resolved);
+
+    res.json({
+      ok: true,
+      role: user.level,
+      liveTelegramConfigured: isLiveTelegramConfigured(),
+      users: {
+        total: db.users.length,
+        username: db.users.filter((u) => u.username).length,
+        tanpaUsername: tanpaUsernameUsers.length,
+        reminderAktif: tanpaUsernameUsers.filter((u) => u.usernameReminder?.enabled !== false).length,
+        reminderDismissed: tanpaUsernameUsers.filter((u) => u.usernameReminder?.enabled === false).length,
+        jurusan: db.users.filter((u) => u.jurusan).length,
+        kota: db.users.filter((u) => u.city).length,
+      },
+      groups: db.groups.length,
+      matkulStats,
+      pendingKlaim: db.klaim.filter((k) => k.status === "pending").length,
+      ajarTerbuka: db.ajar.filter((a) => a.status === "menunggu_konfirmasi" || a.status === "menunggu_keputusan").length,
+      presensiAktif: db.presensi.find((p) => !p.ditutup) || null,
+      kelompokAktif: db.kelompok.length,
+      assesmenAktif: db.assesmen.filter((a) => a.status === "aktif").length,
+      broadcastQueue: db.broadcastQueue.length,
+      poinLeaderboard,
+      scoreBoard: {
+        selectedMatkul,
+        defaultMatkul,
+        taughtMatkuls,
+        availableMatkuls,
+        matkulChampions,
+        topStudents,
+      },
+      personalStats,
+      santriDirectory,
+      errorSummary: !user.isSantri
+        ? {
+            openCount: openErrors.length,
+            criticalCount: openErrors.filter((e) => e.severity === "critical").length,
+            pendingApprovalsCount: aiStore.approvals.filter((a) => a.status === "pending").length,
+          }
+        : null,
+      logs: user.isSantri ? [] : db.logs.slice(-40).reverse(),
+      outbox: user.isSantri ? [] : db.outbox.slice(0, 20),
+    });
+  });
+
+  router.get("/logs", (req, res) => {
+    const db = getDb();
+    const type = String(req.query.type || "").trim().toUpperCase();
+    const limit = Math.min(Number(req.query.limit) || 100, 300);
+    const filtered = type ? db.logs.filter((l) => l.includes(`[${type}]`)) : db.logs;
+    res.json({ ok: true, lines: filtered.slice(-limit).reverse() });
+  });
+
+  router.get("/outbox", (_req, res) => {
+    const db = getDb();
+    res.json({ ok: true, liveTelegramConfigured: isLiveTelegramConfigured(), messages: db.outbox });
+  });
+
+  /* ── 2. AKADEMIK, NILAI & MATKULKU ── */
+  router.get("/nilai", (req: AuthedRequest, res) => {
+    const db = getDb();
+    const uname = req.adminUser!.username.toLowerCase();
+    res.json({
+      ok: true,
+      data: db.nilai,
+      kelasTersedia: getKelasTersedia(),
+      matkulAmpu: db.matkulAmpu[uname] || [],
+    });
+  });
+
+  router.post("/nilai/ubah", async (req: AuthedRequest, res) => {
+    const { matkul, kelasKey, no_induk, no, pertemuan, nilai, komentar, kirimNotif } = req.body || {};
+    const numNilai = Number(nilai);
+    if (!matkul || !kelasKey || !pertemuan || isNaN(numNilai) || numNilai < 0 || numNilai > 100) {
+      return res.status(400).json({ ok: false, message: "Nilai harus di antara 0–100." });
+    }
+    const db = getDb();
+    const m = db.nilai.find((x) => x.matkul === matkul);
+    let santri: SantriNilai | undefined;
+    for (const ko of m?.kelas || []) {
+      const arr = ko[kelasKey];
+      if (!Array.isArray(arr)) continue;
+      santri = arr.find((s) => (no_induk ? s.no_induk === no_induk : s.no === Number(no)));
+      if (santri) break;
+    }
+    if (!santri) return res.status(404).json({ ok: false, message: "Santri tidak ditemukan." });
+
+    const pKey = String(pertemuan);
+    const lama = santri.nilai_pertemuan[pKey]?.nilai ?? null;
+    santri.nilai_pertemuan[pKey] = { nilai: numNilai, komentar: String(komentar ?? "") };
+    recalcAllNilai(db.nilai);
+
+    if (!kirimNotif) {
+      const sm = db.snapshotNilai.find((x) => x.matkul === matkul);
+      for (const ko of sm?.kelas || []) {
+        const arr = ko[kelasKey];
+        if (!Array.isArray(arr)) continue;
+        const ss = arr.find((x) => (no_induk ? x.no_induk === no_induk : x.no === Number(no)));
+        if (ss) {
+          ss.nilai_pertemuan[pKey] = { nilai: numNilai, komentar: String(komentar ?? "") };
+          break;
+        }
+      }
+    } else {
+      const user = findUserForSantri(santri);
+      if (user) {
+        await dispatchTelegramMessage({
+          chatId: user.id,
+          targetLabel: user.username ? `@${user.username}` : `${santri.nama} (${ensureFallbackIdentity(user)})`,
+          type: "notif",
+          text:
+            `📚 <b>Pembaruan Nilai ${matkul}</b>\n\n` +
+            `Pertemuan <b>P${pKey}</b>: ${lama ?? "—"} → <b>${numNilai}</b>\n` +
+            (komentar ? `💬 Catatan: <i>${komentar}</i>\n` : "") +
+            `📊 Rata-rata saat ini: <b>${santri["rata-rata"] ?? "-"} (${santri.huruf ?? "-"})</b>`,
+          userId: user.id,
+        });
+      }
+    }
+
+    saveDb();
+    writeLog(
+      "NILAI_UBAH",
+      `@${req.adminUser!.username} → ${santri.nama} | ${matkul} ${kelasKey.toUpperCase()} P${pKey}: ${lama ?? "—"} → ${numNilai}`,
+    );
+    res.json({ ok: true, message: `Nilai P${pKey} ${santri.nama} disimpan (${lama ?? "—"} → ${numNilai}).` });
+  });
+
+  router.post("/nilai/komentar-massal", async (req: AuthedRequest, res) => {
+    const {
+      matkul,
+      kelasKey,
+      pertemuan,
+      komentar,
+      timpaSemua,
+      targetNoInduk,
+      mode,
+      kirimNotif,
+    } = req.body || {};
+    if (!matkul || !kelasKey || !pertemuan) {
+      return res.status(400).json({ ok: false, message: "Matkul, kelas, dan pertemuan wajib dipilih." });
+    }
+    const db = getDb();
+    const m = db.nilai.find((x) => x.matkul === matkul);
+    let arr: SantriNilai[] | null = null;
+    for (const ko of m?.kelas || []) {
+      if (Array.isArray(ko[kelasKey])) {
+        arr = ko[kelasKey];
+        break;
+      }
+    }
+    if (!arr) return res.status(404).json({ ok: false, message: "Kelas tidak ditemukan." });
+
+    const targetSet =
+      Array.isArray(targetNoInduk) && targetNoInduk.length > 0
+        ? new Set(targetNoInduk.map((x) => String(x)))
+        : null;
+    const effectiveMode: "timpa" | "kosong_saja" | "append" =
+      mode === "append" || mode === "timpa" || mode === "kosong_saja"
+        ? mode
+        : timpaSemua
+          ? "timpa"
+          : "kosong_saja";
+
+    let ditimpa = 0;
+    let dilewati = 0;
+    const pKey = String(pertemuan);
+    const teksBaru = String(komentar || "").trim();
+
+    for (const s of arr) {
+      if (targetSet && !targetSet.has(s.no_induk)) {
+        continue;
+      }
+      if (!s.nilai_pertemuan) s.nilai_pertemuan = {};
+      if (!s.nilai_pertemuan[pKey]) {
+        s.nilai_pertemuan[pKey] = { nilai: null, komentar: "" };
+      }
+      const pt = s.nilai_pertemuan[pKey];
+      const existingComment = (pt.komentar || "").trim();
+
+      if (effectiveMode === "kosong_saja" && existingComment) {
+        dilewati++;
+        continue;
+      }
+
+      if (effectiveMode === "append" && existingComment && teksBaru) {
+        pt.komentar = `${existingComment}; ${teksBaru}`;
+      } else {
+        pt.komentar = teksBaru;
+      }
+      ditimpa++;
+
+      if (kirimNotif && teksBaru) {
+        const user = findUserForSantri(s);
+        if (user) {
+          await dispatchTelegramMessage({
+            chatId: user.id,
+            targetLabel: user.username ? `@${user.username}` : `${s.nama} (${ensureFallbackIdentity(user)})`,
+            type: "notif",
+            text: `💬 <b>Catatan Dosen (${matkul} — P${pKey})</b>\n\n${pt.komentar}`,
+            userId: user.id,
+          });
+        }
+      }
+    }
+
+    saveDb();
+    writeLog(
+      "KOMENTAR_MASSAL",
+      `@${req.adminUser!.username} → ${matkul} ${kelasKey.toUpperCase()} P${pKey}: ${ditimpa} santri (${effectiveMode})`,
+    );
+    res.json({ ok: true, ditimpa, dilewati });
+  });
+
+  router.post("/nilai/cek-notif", async (req: AuthedRequest, res) => {
+    const db = getDb();
+    let changes = 0;
+    let notified = 0;
+
+    for (const m of db.nilai) {
+      const snapM = db.snapshotNilai.find((x) => x.matkul === m.matkul);
+      for (const ko of m.kelas || []) {
+        for (const [kelasKey, arr] of Object.entries(ko)) {
+          if (!Array.isArray(arr)) continue;
+          const snapArr = snapM?.kelas.find((sk) => Array.isArray(sk[kelasKey]))?.[kelasKey] || [];
+          for (const s of arr) {
+            const snapS = snapArr.find((x) => x.no_induk === s.no_induk);
+            const diffList: string[] = [];
+            for (const [pKey, val] of Object.entries(s.nilai_pertemuan || {})) {
+              const oldVal = snapS?.nilai_pertemuan?.[pKey]?.nilai ?? null;
+              if (val.nilai !== null && val.nilai !== oldVal) {
+                diffList.push(`P${pKey}: ${oldVal ?? "—"} → <b>${val.nilai}</b>`);
+              }
+            }
+            if (diffList.length > 0) {
+              changes += diffList.length;
+              const u = findUserForSantri(s);
+              if (u) {
+                await dispatchTelegramMessage({
+                  chatId: u.id,
+                  targetLabel: u.username ? `@${u.username}` : `${s.nama} (${ensureFallbackIdentity(u)})`,
+                  type: "notif",
+                  text: `🔔 <b>Update Nilai ${m.matkul}</b>\n${diffList.join("\n")}\n\nRata-rata terbaru: <b>${s["rata-rata"] ?? "-"}</b>`,
+                  userId: u.id,
+                });
+                notified++;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    db.snapshotNilai = JSON.parse(JSON.stringify(db.nilai));
+    saveDb();
+    writeLog("CEK_NILAI", `@${req.adminUser!.username} menjalankan cek nilai baru (${changes} perubahan, ${notified} notif)`);
+    res.json({ ok: true, changes, notified });
+  });
+
+  router.get("/matkulku", (req: AuthedRequest, res) => {
+    const db = getDb();
+    const set = new Set<string>();
+    const liburKw = ["libur", "idul", "isra", "natal", "nyepi", "tahun baru", "uji kompetensi"];
+    for (const e of db.jadwal) {
+      for (const w of e.jadwal_mingguan || []) {
+        for (const h of w.jadwal_harian || []) {
+          if (h.mapel && h.mapel !== "-" && !liburKw.some((k) => h.mapel.toLowerCase().includes(k))) {
+            set.add(h.mapel);
+          }
+        }
+      }
+    }
+    for (const m of db.nilai) if (m.matkul) set.add(m.matkul);
+    const uname = req.adminUser!.username.toLowerCase();
+    res.json({ ok: true, semuaMapel: [...set].sort(), ampu: db.matkulAmpu[uname] || [] });
+  });
+
+  router.post("/matkulku", (req: AuthedRequest, res) => {
+    const db = getDb();
+    const uname = req.adminUser!.username.toLowerCase();
+    const { action, matkul } = req.body || {};
+    const cur = db.matkulAmpu[uname] || [];
+    if (action === "tambah" && matkul && !cur.includes(matkul)) {
+      db.matkulAmpu[uname] = [...cur, matkul];
+    } else if (action === "hapus" && matkul) {
+      db.matkulAmpu[uname] = cur.filter((x) => x !== matkul);
+    }
+    saveDb();
+    res.json({ ok: true, ampu: db.matkulAmpu[uname] || [] });
+  });
+
+  /* ── 3. POIN, LEADERBOARD & HADIAH ── */
+  router.get("/poin", (req: AuthedRequest, res) => {
+    const db = getDb();
+    const leaderboard = [...db.poin].sort((a, b) => b.total_poin - a.total_poin);
+    const uname = req.adminUser!.username.toLowerCase();
+    res.json({
+      ok: true,
+      leaderboard,
+      daftarSantri: getDaftarSantriGabungan(),
+      notifMode: db.poinNotifMode[uname] || "user_dan_grup",
+      notifModes: MODE_VALID,
+      logs: db.logs.filter((l) => l.includes("[POIN_")).slice(-25).reverse(),
+    });
+  });
+
+  router.post("/poin/notif-mode", (req: AuthedRequest, res) => {
+    const mode = req.body?.mode as NotifMode;
+    if (!MODE_VALID.includes(mode)) {
+      return res.status(400).json({ ok: false, message: "Mode notifikasi tidak valid." });
+    }
+    const db = getDb();
+    db.poinNotifMode[req.adminUser!.username.toLowerCase()] = mode;
+    saveDb();
+    res.json({ ok: true, mode });
+  });
+
+  router.post("/poin/beri", async (req: AuthedRequest, res) => {
+    const { usernames, jumlah, alasan, modeNotif } = req.body || {};
+    const jml = parseInt(jumlah, 10);
+    if (!Array.isArray(usernames) || !usernames.length || isNaN(jml) || jml <= 0) {
+      return res.status(400).json({ ok: false, message: "Pilih minimal 1 santri dan masukkan jumlah poin > 0." });
+    }
+    const reason = String(alasan || "").trim() || "Pemberian poin dari admin";
+    let sukses = 0;
+    const hasil: Array<{ username: string; total: number }> = [];
+
+    for (const rawU of usernames) {
+      const uname = String(rawU).replace(/^@/, "").trim();
+      if (!uname) continue;
+      const r = tambahPoinInternal(uname, jml, reason, req.adminUser!.username);
+      sukses++;
+      hasil.push({ username: uname, total: r.total });
+      await notifPoin(uname, jml, reason, r.total, req.adminUser!.username, modeNotif);
+    }
+
+    if (sukses === 1) {
+      writeLog("POIN_BERI", `@${req.adminUser!.username} → @${hasil[0].username} (+${jml} poin): ${reason}`);
+    } else if (sukses > 1) {
+      writeLog("POIN_MASSAL", `@${req.adminUser!.username} → ${sukses} santri (+${jml} poin): ${reason}`);
+    }
+    res.json({ ok: true, sukses, totalTarget: usernames.length, hasil });
+  });
+
+  router.post("/poin/kurangi", async (req: AuthedRequest, res) => {
+    const uname = String(req.body?.username || "").replace(/^@/, "").trim();
+    const jml = parseInt(req.body?.jumlah, 10);
+    const reason = String(req.body?.alasan || "").trim() || "Pengurangan poin oleh admin";
+    if (!uname || isNaN(jml) || jml <= 0) {
+      return res.status(400).json({ ok: false, message: "Username dan jumlah > 0 wajib diisi." });
+    }
+    const r = kurangiPoinInternal(uname, jml, reason, req.adminUser!.username);
+    if (!r.ok) return res.status(400).json({ ok: false, message: r.reason });
+    writeLog("POIN_KURANG", `@${req.adminUser!.username} → @${uname} (-${jml} poin): ${reason}`);
+    await notifPoin(uname, -jml, reason, r.total, req.adminUser!.username, req.body?.modeNotif);
+    res.json({ ok: true, total: r.total });
+  });
+
+  router.get("/klaim", (_req, res) => {
+    const db = getDb();
+    res.json({
+      ok: true,
+      pending: db.klaim.filter((k) => k.status === "pending"),
+      riwayat: [...db.klaim].sort((a, b) => b.at - a.at).slice(0, 50),
+    });
+  });
+
+  router.post("/klaim/:id/setuju", async (req: AuthedRequest, res) => {
+    const db = getDb();
+    const klaim = db.klaim.find((k) => k.id === req.params.id);
+    if (!klaim) return res.status(404).json({ ok: false, message: "Klaim tidak ditemukan." });
+    if (klaim.status !== "pending") return res.status(400).json({ ok: false, message: "Klaim sudah diproses." });
+
+    const poinEntry = db.poin.find(
+      (p) =>
+        p.username.toLowerCase() === klaim.username.toLowerCase() ||
+        (klaim.backup_id && p.backup_id?.toLowerCase() === klaim.backup_id.toLowerCase()) ||
+        (klaim.chat_id && p.chat_id === klaim.chat_id),
+    );
+    if (!poinEntry || poinEntry.total_poin < klaim.poin) {
+      return res.status(400).json({ ok: false, message: "Poin santri tidak mencukupi." });
+    }
+
+    poinEntry.total_poin -= klaim.poin;
+    poinEntry.riwayat.push({
+      id: `pt_${Date.now()}`,
+      poin: -klaim.poin,
+      alasan: `Klaim hadiah: ${klaim.hadiah_nama}`,
+      dari: req.adminUser!.username,
+      at: Date.now(),
+    });
+    klaim.status = "disetujui";
+    klaim.diproseOleh = req.adminUser!.username;
+    klaim.diproseAt = Date.now();
+    saveDb();
+
+    writeLog("KLAIM_SETUJU", `@${req.adminUser!.username} menyetujui ${klaim.hadiah_nama} untuk ${klaim.username}`);
+    const user = findBotUserByIdentifier(klaim.chat_id || klaim.backup_id || klaim.username);
+    if (user) {
+      await dispatchTelegramMessage({
+        chatId: user.id,
+        targetLabel: user.username ? `@${user.username}` : `${klaim.nama} (${ensureFallbackIdentity(user)})`,
+        type: "klaim",
+        text: `✅ <b>Klaim Hadiah Disetujui!</b>\n🎁 ${klaim.hadiah_nama}\n💰 Sisa poin: <b>${poinEntry.total_poin}</b>\n\nHubungi admin untuk pengambilan hadiah.`,
+        userId: user.id,
+      });
+    }
+    res.json({ ok: true, sisaPoin: poinEntry.total_poin });
+  });
+
+  router.post("/klaim/:id/tolak", async (req: AuthedRequest, res) => {
+    const db = getDb();
+    const klaim = db.klaim.find((k) => k.id === req.params.id);
+    if (!klaim) return res.status(404).json({ ok: false, message: "Klaim tidak ditemukan." });
+    if (klaim.status !== "pending") return res.status(400).json({ ok: false, message: "Klaim sudah diproses." });
+
+    const catatan = req.body?.catatan ? String(req.body.catatan).trim() : null;
+    klaim.status = "ditolak";
+    klaim.diproseOleh = req.adminUser!.username;
+    klaim.diproseAt = Date.now();
+    klaim.catatan = catatan;
+    saveDb();
+
+    writeLog("KLAIM_TOLAK", `@${req.adminUser!.username} menolak ${klaim.hadiah_nama} (${klaim.username})${catatan ? `: ${catatan}` : ""}`);
+    const user = findBotUserByIdentifier(klaim.chat_id || klaim.backup_id || klaim.username);
+    if (user) {
+      await dispatchTelegramMessage({
+        chatId: user.id,
+        targetLabel: user.username ? `@${user.username}` : `${klaim.nama} (${ensureFallbackIdentity(user)})`,
+        type: "klaim",
+        text: `❌ <b>Klaim Hadiah Ditolak</b>\n🎁 ${klaim.hadiah_nama}${catatan ? `\n📝 Alasan: ${catatan}` : ""}\n\nPoin kamu tidak dikurangi.`,
+        userId: user.id,
+      });
+    }
+    res.json({ ok: true });
+  });
+
+  router.get("/hadiah", (_req, res) => {
+    res.json({ ok: true, items: getDb().hadiah });
+  });
+
+  router.post("/hadiah", requireSuperAdmin, (req: AuthedRequest, res) => {
+    const { nama, deskripsi, poin, batas_tipe, batas, batas_global } = req.body || {};
+    const numPoin = parseInt(poin, 10);
+    const numBatas = parseInt(batas, 10) || 1;
+    if (!nama || isNaN(numPoin) || numPoin <= 0) {
+      return res.status(400).json({ ok: false, message: "Nama hadiah dan poin > 0 wajib diisi." });
+    }
+    const db = getDb();
+    const item = {
+      id: `h_${Date.now()}`,
+      nama: String(nama).trim(),
+      deskripsi: String(deskripsi || "").trim(),
+      poin: numPoin,
+      batas_tipe: (batas_tipe === "global" ? "global" : "per_santri") as "global" | "per_santri",
+      batas: numBatas,
+      batas_global: batas_global ? parseInt(batas_global, 10) : null,
+      aktif: true,
+    };
+    db.hadiah.push(item);
+    saveDb();
+    writeLog("HADIAH_TAMBAH", `@${req.adminUser!.username} menambah hadiah ${item.nama} (${item.poin} poin)`);
+    res.json({ ok: true, hadiah: item });
+  });
+
+  router.post("/hadiah/:id/toggle", requireSuperAdmin, (req: AuthedRequest, res) => {
+    const db = getDb();
+    const item = db.hadiah.find((h) => h.id === req.params.id);
+    if (!item) return res.status(404).json({ ok: false, message: "Hadiah tidak ditemukan." });
+    item.aktif = !item.aktif;
+    saveDb();
+    writeLog("HADIAH_TOGGLE", `@${req.adminUser!.username} ${item.aktif ? "mengaktifkan" : "menonaktifkan"} ${item.nama}`);
+    res.json({ ok: true, hadiah: item });
+  });
+
+  router.delete("/hadiah/:id", requireSuperAdmin, (req: AuthedRequest, res) => {
+    const db = getDb();
+    const idx = db.hadiah.findIndex((h) => h.id === req.params.id);
+    if (idx === -1) return res.status(404).json({ ok: false, message: "Hadiah tidak ditemukan." });
+    const [removed] = db.hadiah.splice(idx, 1);
+    saveDb();
+    writeLog("HADIAH_HAPUS", `@${req.adminUser!.username} menghapus hadiah ${removed.nama}`);
+    res.json({ ok: true });
+  });
+
+  /* ── 4. PRESENSI ── */
+  router.get("/presensi", (_req, res) => {
+    const db = getDb();
+    const today = todayWibKey();
+    const detected = detectMapelHariIni(today);
+    const list = [...db.presensi]
+      .sort((a, b) => b.dateKey.localeCompare(a.dateKey))
+      .slice(0, 30)
+      .map((s) => ({ ...s, rekap: calcRekapPresensi(s.dateKey) }));
+    res.json({ ok: true, today, detected, list, santriList: getDaftarSantriGabungan() });
+  });
+
+  router.post("/presensi/buka", (req: AuthedRequest, res) => {
+    const db = getDb();
+    const dateKey = req.body?.dateKey || todayWibKey();
+    const mapel = String(req.body?.mapel || "").trim() || detectMapelHariIni(dateKey)?.mapel;
+    if (!mapel) {
+      return res.status(400).json({ ok: false, message: "Nama mata kuliah wajib diisi." });
+    }
+    const existing = db.presensi.find((p) => p.dateKey === dateKey);
+    if (existing && !existing.ditutup) {
+      return res.status(400).json({ ok: false, message: `Sesi presensi ${dateKey} masih aktif.` });
+    }
+    const now = Date.now();
+    const sesi = {
+      dateKey,
+      mapel,
+      dibukaOleh: req.adminUser!.username,
+      dibukaAt: now,
+      batasAt: now + 3 * 3600000,
+      ditutup: false,
+      peserta: existing ? existing.peserta : [],
+    };
+    if (existing) {
+      Object.assign(existing, sesi);
+    } else {
+      db.presensi.unshift(sesi);
+    }
+    saveDb();
+    writeLog("PRESENSI", `@${req.adminUser!.username} membuka presensi ${mapel} (${dateKey})`);
+    res.json({ ok: true, sesi, dateKey });
+  });
+
+  router.post("/presensi/tutup", (req: AuthedRequest, res) => {
+    const db = getDb();
+    const dateKey = req.body?.dateKey;
+    const sesi = dateKey ? db.presensi.find((p) => p.dateKey === dateKey) : db.presensi.find((p) => !p.ditutup);
+    if (!sesi) return res.status(404).json({ ok: false, message: "Sesi presensi tidak ditemukan." });
+    sesi.ditutup = true;
+    sesi.ditutupAt = Date.now();
+    saveDb();
+    writeLog("PRESENSI", `@${req.adminUser!.username} menutup presensi ${sesi.mapel} (${sesi.dateKey})`);
+    res.json({ ok: true, rekap: calcRekapPresensi(sesi.dateKey) });
+  });
+
+  router.post("/presensi/status", (req: AuthedRequest, res) => {
+    const { dateKey, username, status } = req.body || {};
+    const uname = String(username || "").replace(/^@/, "").trim();
+    if (!dateKey || !uname || !["hadir", "terlambat", "izin", "alpha"].includes(status)) {
+      return res.status(400).json({ ok: false, message: "Parameter presensi tidak valid." });
+    }
+    const db = getDb();
+    const sesi = db.presensi.find((p) => p.dateKey === dateKey);
+    if (!sesi) return res.status(404).json({ ok: false, message: "Sesi tidak ditemukan." });
+
+    const info = cariInfoSantri(uname);
+    const botUser = findBotUserByIdentifier(uname);
+    const canonical = botUser ? getCanonicalHandle(botUser) : uname;
+    const backupId = botUser ? ensureFallbackIdentity(botUser) : info.backupId;
+    const existing = sesi.peserta.find(
+      (p) =>
+        p.username.toLowerCase() === uname.toLowerCase() ||
+        p.username.toLowerCase() === canonical.toLowerCase() ||
+        (backupId && (p.backup_id || "").toLowerCase() === backupId.toLowerCase()) ||
+        (botUser && p.chat_id === botUser.id),
+    );
+    if (existing) {
+      existing.status = status as PresensiStatus;
+      existing.oleh = req.adminUser!.username;
+      existing.waktu = Date.now();
+    } else {
+      sesi.peserta.push({
+        username: canonical,
+        backup_id: backupId,
+        chat_id: botUser?.id || info.chatId,
+        nama: info.nama,
+        status: status as PresensiStatus,
+        waktu: Date.now(),
+        oleh: req.adminUser!.username,
+      });
+    }
+
+    if (status === "alpha") {
+      kurangiPoinInternal(canonical, 2, `Tidak hadir tanpa izin — ${dateKey}`, "sistem");
+    }
+    saveDb();
+    writeLog("PRESENSI_SET", `@${req.adminUser!.username} set ${canonical} → ${status} (${dateKey})`);
+    res.json({ ok: true, rekap: calcRekapPresensi(dateKey) });
+  });
+
+  /* ── 5. MENGAJAR TEMAN (/ajar) ── */
+  router.get("/ajar", (_req, res) => {
+    const list = [...getDb().ajar].sort((a, b) => b.dibuat_at - a.dibuat_at);
+    res.json({ ok: true, list });
+  });
+
+  router.get("/ajar/:id/csv", (req, res) => {
+    const item = getDb().ajar.find((a) => a.id === req.params.id);
+    if (!item) return res.status(404).send("Not found");
+    const header = "ID,Matkul,Kelas,Pengajar,Username,Murid,Status,Kesimpulan\n";
+    const rows = item.murid
+      .map((m) =>
+        [item.id, item.matkul, item.kelas, item.pengajar.nama, m.username, m.nama, m.status, m.kesimpulan || ""]
+          .map((x) => `"${String(x).replace(/"/g, '""')}"`)
+          .join(","),
+      )
+      .join("\n");
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="laporan_ajar_${item.id}.csv"`);
+    res.send(header + rows);
+  });
+
+  router.post("/ajar/:id/kirim-bukti", async (req: AuthedRequest, res) => {
+    const db = getDb();
+    const item = db.ajar.find((a) => a.id === req.params.id);
+    if (!item) return res.status(404).json({ ok: false, message: "Permintaan tidak ditemukan." });
+    const adminUser = db.users.find((u) => (u.username || "").toLowerCase() === req.adminUser!.username.toLowerCase());
+    if (!adminUser) return res.status(400).json({ ok: false, message: "Akun Telegram Anda tidak terdaftar." });
+
+    await dispatchTelegramMessage({
+      chatId: adminUser.id,
+      targetLabel: `@${req.adminUser!.username}`,
+      type: "ajar",
+      text: `📎 <b>Bukti Mengajar (${item.id})</b>\nPengajar: ${item.pengajar.nama}\nMatkul: ${item.matkul}\nLampiran: ${item.bukti.join(", ") || "Tidak ada"}`,
+    });
+    res.json({ ok: true, message: "Bukti mengajar dikirim ke DM Telegram Anda." });
+  });
+
+  router.post("/ajar/:id/setuju", async (req: AuthedRequest, res) => {
+    const db = getDb();
+    const item = db.ajar.find((a) => a.id === req.params.id);
+    if (!item) return res.status(404).json({ ok: false, message: "Tidak ditemukan." });
+    if (item.status === "disetujui" || item.status === "ditolak") {
+      return res.status(400).json({ ok: false, message: "Permintaan sudah diputuskan." });
+    }
+
+    const jumlah = parseInt(req.body?.poin, 10);
+    const catatan = String(req.body?.catatan || "").trim();
+    const paksa = Boolean(req.body?.paksa);
+    if (isNaN(jumlah) || jumlah <= 0) {
+      return res.status(400).json({ ok: false, message: "Poin harus lebih dari 0." });
+    }
+    const yaCount = item.murid.filter((m) => m.status === "ya").length;
+    if (yaCount === 0 && !paksa) {
+      return res.status(400).json({
+        ok: false,
+        message: "Belum ada murid yang membenarkan. Centang 'Paksa Setujui' jika tetap ingin melanjutkan.",
+      });
+    }
+
+    const alasan = `Mengajar teman (${item.matkul}): ${item.materi.slice(0, 75)}${catatan ? ` — ${catatan}` : ""}`;
+    const r = tambahPoinInternal(
+      item.pengajar.username,
+      jumlah,
+      alasan,
+      req.adminUser!.username,
+      item.pengajar.nama,
+      item.pengajar.no_induk,
+    );
+
+    item.status = "disetujui";
+    item.keputusan = { oleh: req.adminUser!.username, at: Date.now(), poin: jumlah, catatan };
+    saveDb();
+    writeLog("AJAR_SETUJU", `@${req.adminUser!.username} menyetujui ${item.id} (+${jumlah} poin)`);
+
+    if (item.pengajar.chat_id) {
+      await dispatchTelegramMessage({
+        chatId: item.pengajar.chat_id,
+        targetLabel: `@${item.pengajar.username}`,
+        type: "ajar",
+        text: `🎉 <b>Permintaan Mengajar Disetujui!</b>\n🆔 <code>${item.id}</code>\n📖 ${item.matkul}\n💎 <b>+${jumlah} poin</b> (Total: ${r.total})${catatan ? `\n💬 ${catatan}` : ""}`,
+      });
+    }
+    res.json({ ok: true, total: r.total });
+  });
+
+  router.post("/ajar/:id/tolak", async (req: AuthedRequest, res) => {
+    const db = getDb();
+    const item = db.ajar.find((a) => a.id === req.params.id);
+    if (!item) return res.status(404).json({ ok: false, message: "Tidak ditemukan." });
+    if (item.status === "disetujui" || item.status === "ditolak") {
+      return res.status(400).json({ ok: false, message: "Permintaan sudah diputuskan." });
+    }
+
+    const alasan = String(req.body?.alasan || "").trim();
+    item.status = "ditolak";
+    item.keputusan = { oleh: req.adminUser!.username, at: Date.now(), poin: 0, catatan: alasan };
+    saveDb();
+    writeLog("AJAR_TOLAK", `@${req.adminUser!.username} menolak ${item.id}${alasan ? `: ${alasan}` : ""}`);
+
+    if (item.pengajar.chat_id) {
+      await dispatchTelegramMessage({
+        chatId: item.pengajar.chat_id,
+        targetLabel: `@${item.pengajar.username}`,
+        type: "ajar",
+        text: `❌ <b>Permintaan Mengajar Belum Disetujui</b>\n🆔 <code>${item.id}</code>\n📖 ${item.matkul}${alasan ? `\n💬 ${alasan}` : ""}`,
+      });
+    }
+    res.json({ ok: true });
+  });
+
+  /* ── 6. KELOMPOK & PEER REVIEW ── */
+  router.get("/kelompok", (_req, res) => {
+    const db = getDb();
+    const sesiList = db.kelompok.map((s) => {
+      const peer_rekap = s.kelompok.map((k) => ({
+        nama: k.nama,
+        anggota: k.anggota.map((a) => {
+          const received = s.peer_reviews.filter((pr) => pr.untuk_nama === a.nama);
+          const given = s.peer_reviews.filter((pr) => pr.dari_username === a.username);
+          const rata = received.length
+            ? +(received.reduce((acc, x) => acc + x.skor, 0) / received.length).toFixed(1)
+            : null;
+          return {
+            nama: a.nama,
+            rata_peer: rata,
+            sudah_nilai: given.length,
+            wajib_nilai: Math.max(0, k.anggota.length - 1),
+          };
+        }),
+      }));
+      return { ...s, peer_rekap };
+    });
+
+    res.json({
+      ok: true,
+      sesiList,
+      kelasList: getKelasTersedia(),
+      matkulList: db.nilai.map((m) => m.matkul),
+    });
+  });
+
+  router.post("/kelompok", async (req: AuthedRequest, res) => {
+    const { nama_tugas, mode, jumlah_kelompok, kelas, matkul, bobotNilai, bobotPoin, kirimNotifPeer } = req.body || {};
+    const jml = parseInt(jumlah_kelompok, 10);
+    if (!nama_tugas || !["manual", "santri", "acak"].includes(mode) || isNaN(jml) || jml < 2 || jml > 20) {
+      return res.status(400).json({ ok: false, message: "Nama tugas, mode, dan jumlah kelompok (2–20) wajib valid." });
+    }
+
+    let kelompok = Array.from({ length: jml }, (_, i) => ({ no: i + 1, nama: `Kelompok ${i + 1}`, anggota: [] as any[] }));
+    if (mode === "acak") {
+      const hasil = bagiKelompokSnakeDraft(
+        kelas || "ppw",
+        matkul || null,
+        jml,
+        bobotNilai !== undefined ? Number(bobotNilai) : 0.7,
+        bobotPoin !== undefined ? Number(bobotPoin) : 0.3,
+      );
+      if (!hasil.kelompok.some((k) => k.anggota.length > 0)) {
+        return res.status(400).json({ ok: false, message: "Tidak ada data santri di kelas ini." });
+      }
+      kelompok = hasil.kelompok;
+    }
+
+    const db = getDb();
+    const sesi = {
+      id: `klp_${Date.now()}`,
+      nama_tugas: String(nama_tugas).trim(),
+      matkul: matkul || null,
+      kelas: kelas || null,
+      mode,
+      jumlah_kelompok: jml,
+      kelompok,
+      peer_reviews: [],
+      dibuat_oleh: req.adminUser!.username,
+      dibuat_at: Date.now(),
+    };
+    db.kelompok.unshift(sesi);
+    saveDb();
+    writeLog("KELOMPOK", `@${req.adminUser!.username} membuat sesi ${sesi.nama_tugas} (${mode}, ${jml} kelompok)`);
+
+    if (kirimNotifPeer && mode !== "santri") {
+      const grup = db.groups[0];
+      if (grup) {
+        await dispatchTelegramMessage({
+          chatId: grup.id,
+          targetLabel: grup.title,
+          type: "notif",
+          text: `👥 <b>Pembagian Kelompok & Peer Review Dibuka</b>\nTugas: <b>${sesi.nama_tugas}</b>\nKetik /peer untuk menilai rekan satu kelompok.`,
+        });
+      }
+    }
+    res.json({ ok: true, sesi });
+  });
+
+  router.delete("/kelompok/:id", (req: AuthedRequest, res) => {
+    const db = getDb();
+    const idx = db.kelompok.findIndex((k) => k.id === req.params.id);
+    if (idx === -1) return res.status(404).json({ ok: false, message: "Sesi tidak ditemukan." });
+    const [removed] = db.kelompok.splice(idx, 1);
+    saveDb();
+    writeLog("KELOMPOK", `@${req.adminUser!.username} menghapus sesi kelompok ${removed.nama_tugas}`);
+    res.json({ ok: true });
+  });
+
+  /* ── 7. ASSESMEN & ANTRIAN ── */
+  router.get("/assesmen", (_req, res) => {
+    const db = getDb();
+    res.json({
+      ok: true,
+      sesiList: db.assesmen,
+      groups: db.groups,
+      kelasList: getKelasTersedia(),
+      matkulList: db.nilai.map((m) => m.matkul),
+      daftarSantri: getDaftarSantriGabungan(),
+    });
+  });
+
+  router.post("/assesmen", (req: AuthedRequest, res) => {
+    const { nama_materi, kapasitas, mode, kelas, matkul } = req.body || {};
+    const kap = parseInt(kapasitas, 10);
+    if (!nama_materi || isNaN(kap) || kap < 1 || kap > 500) {
+      return res.status(400).json({ ok: false, message: "Nama materi & kapasitas (1–500) wajib valid." });
+    }
+
+    let peserta: Array<{
+      no: number;
+      username: string | null;
+      backup_id?: string | null;
+      chat_id?: number | null;
+      nama: string;
+      waktu: number;
+      skor?: number;
+    }> = [];
+    if (mode === "acak") {
+      const santri = getSantriDenganNilai(kelas || "ppw", matkul || null);
+      for (const s of santri) s.skor = +(s.nilai_rata * 0.7 + s.poin_normal * 0.3).toFixed(1);
+      santri.sort((a, b) => b.skor - a.skor);
+      peserta = santri.slice(0, kap).map((s, i) => ({
+        no: i + 1,
+        username: s.username || null,
+        backup_id: s.backup_id || null,
+        chat_id: s.chat_id || null,
+        nama: s.nama,
+        waktu: Date.now(),
+        skor: s.skor,
+      }));
+    }
+
+    const db = getDb();
+    const sesi = {
+      id: `asm_${Date.now()}`,
+      nama_materi: String(nama_materi).trim(),
+      kapasitas: kap,
+      mode: (mode === "acak" ? "acak" : "manual") as "acak" | "manual",
+      kelas: mode === "acak" ? kelas || "ppw" : null,
+      matkul_acuan: mode === "acak" ? matkul || null : null,
+      status: "aktif" as const,
+      grup_id: db.groups[0]?.id || null,
+      peserta,
+      antrian: { status: "belum" as const, no_sekarang: null },
+      dibuat_oleh: req.adminUser!.username,
+      dibuat_at: Date.now(),
+    };
+    db.assesmen.unshift(sesi);
+    saveDb();
+    writeLog("ASSESMEN", `@${req.adminUser!.username} membuat sesi ${sesi.nama_materi} (${sesi.mode})`);
+    res.json({ ok: true, sesi });
+  });
+
+  router.post("/assesmen/:id/grup", (req, res) => {
+    const db = getDb();
+    const s = db.assesmen.find((x) => x.id === req.params.id);
+    if (!s) return res.status(404).json({ ok: false, message: "Sesi tidak ditemukan." });
+    s.grup_id = Number(req.body?.grupId) || null;
+    saveDb();
+    res.json({ ok: true });
+  });
+
+  router.post("/assesmen/:id/peserta", (req, res) => {
+    const db = getDb();
+    const s = db.assesmen.find((x) => x.id === req.params.id);
+    if (!s) return res.status(404).json({ ok: false, message: "Sesi tidak ditemukan." });
+    const { noUrutan, username, nama } = req.body || {};
+    const rawKey = username ? String(username).replace(/^@/, "").trim() : null;
+    const botUser = rawKey ? findBotUserByIdentifier(rawKey) : undefined;
+    const info = rawKey ? cariInfoSantri(rawKey) : null;
+    let finalNama = String(nama || "").trim();
+    if (info && !finalNama) finalNama = info.nama;
+    if (!finalNama) return res.status(400).json({ ok: false, message: "Nama atau identitas santri wajib diisi." });
+
+    const targetNo = parseInt(noUrutan, 10) || s.peserta.length + 1;
+    if (s.peserta.some((p) => p.no === targetNo)) {
+      return res.status(400).json({ ok: false, message: `Urutan #${targetNo} sudah terisi.` });
+    }
+    s.peserta.push({
+      no: targetNo,
+      username: botUser ? botUser.username || null : info?.username || rawKey,
+      backup_id: botUser ? ensureFallbackIdentity(botUser) : info?.backupId || null,
+      chat_id: botUser?.id || info?.chatId || null,
+      nama: finalNama,
+      waktu: Date.now(),
+    });
+    s.peserta.sort((a, b) => a.no - b.no);
+    saveDb();
+    res.json({ ok: true, sesi: s });
+  });
+
+  router.post("/assesmen/:id/batal-peserta", (req, res) => {
+    const db = getDb();
+    const s = db.assesmen.find((x) => x.id === req.params.id);
+    if (!s) return res.status(404).json({ ok: false, message: "Sesi tidak ditemukan." });
+    const { username, nama } = req.body || {};
+    s.peserta = s.peserta.filter((p) => !(p.nama === nama && (p.username || "") === (username || "")));
+    saveDb();
+    res.json({ ok: true, sesi: s });
+  });
+
+  router.post("/assesmen/:id/toggle-status", (req, res) => {
+    const db = getDb();
+    const s = db.assesmen.find((x) => x.id === req.params.id);
+    if (!s) return res.status(404).json({ ok: false, message: "Sesi tidak ditemukan." });
+    s.status = s.status === "aktif" ? "tutup" : "aktif";
+    saveDb();
+    res.json({ ok: true, sesi: s });
+  });
+
+  router.post("/assesmen/:id/antrian", async (req, res) => {
+    const db = getDb();
+    const s = db.assesmen.find((x) => x.id === req.params.id);
+    if (!s) return res.status(404).json({ ok: false, message: "Sesi tidak ditemukan." });
+    const { action } = req.body || {};
+    const sorted = [...s.peserta].sort((a, b) => a.no - b.no);
+
+    if (action === "ulang") {
+      s.antrian = { status: "belum", no_sekarang: null };
+      saveDb();
+      return res.json({ ok: true, sesi: s, message: "Antrian direset ke awal." });
+    }
+
+    if (!sorted.length) return res.status(400).json({ ok: false, message: "Belum ada peserta di sesi ini." });
+
+    let nextIdx = 0;
+    if (action === "lanjut" && s.antrian.no_sekarang !== null) {
+      const curIdx = sorted.findIndex((p) => p.no === s.antrian.no_sekarang);
+      nextIdx = curIdx + 1;
+    }
+
+    if (nextIdx >= sorted.length) {
+      s.antrian = { status: "selesai", no_sekarang: null };
+      saveDb();
+      if (s.grup_id) {
+        const grup = db.groups.find((g) => g.id === s.grup_id);
+        await dispatchTelegramMessage({
+          chatId: s.grup_id,
+          targetLabel: grup?.title || String(s.grup_id),
+          type: "antrian",
+          text: `🏁 <b>${s.nama_materi}</b>\n\nAntrian assesmen sudah selesai semua. Terima kasih!`,
+        });
+      }
+      return res.json({ ok: true, selesai: true, sesi: s, message: "Seluruh antrian selesai!" });
+    }
+
+    const peserta = sorted[nextIdx];
+    const berikutnya = sorted[nextIdx + 1] || null;
+    s.antrian = { status: "berjalan", no_sekarang: peserta.no };
+    saveDb();
+
+    const u = findBotUserByIdentifier(peserta.chat_id || peserta.backup_id || peserta.username);
+    if (u) {
+      await dispatchTelegramMessage({
+        chatId: u.id,
+        targetLabel: u.username ? `@${u.username}` : `${peserta.nama} (${ensureFallbackIdentity(u)})`,
+        type: "antrian",
+        text: `🔔 <b>Giliranmu Tiba!</b>\n📝 Assesmen: <b>${s.nama_materi}</b>\n🔢 Urutan: ke-<b>${peserta.no}</b>`,
+        userId: u.id,
+      });
+    }
+
+    if (s.grup_id) {
+      const grup = db.groups.find((g) => g.id === s.grup_id);
+      await dispatchTelegramMessage({
+        chatId: s.grup_id,
+        targetLabel: grup?.title || String(s.grup_id),
+        type: "antrian",
+        text:
+          `📢 <b>${s.nama_materi}</b>\n👉 Giliran sekarang: <b>${peserta.nama}</b> (#${peserta.no}) — ` +
+          formatTelegramMention(u, peserta.username ? `@${peserta.username}` : peserta.backup_id || peserta.nama) +
+          (berikutnya ? `\n⏭ Bersiap: <b>${berikutnya.nama}</b> (#${berikutnya.no})` : ""),
+      });
+    }
+
+    res.json({ ok: true, peserta, berikutnya, sesi: s });
+  });
+
+  router.delete("/assesmen/:id", (req, res) => {
+    const db = getDb();
+    const idx = db.assesmen.findIndex((x) => x.id === req.params.id);
+    if (idx === -1) return res.status(404).json({ ok: false, message: "Tidak ditemukan." });
+    db.assesmen.splice(idx, 1);
+    saveDb();
+    res.json({ ok: true });
+  });
+
+  /* ── 8. BROADCAST & TERJADWAL (Superadmin) ── */
+  router.get("/broadcast", requireSuperAdmin, (_req, res) => {
+    const db = getDb();
+    res.json({ ok: true, users: db.users, groups: db.groups, queue: db.broadcastQueue });
+  });
+
+  router.post("/broadcast/send", requireSuperAdmin, async (req: AuthedRequest, res) => {
+    const { target, targetId, text, photoBase64 } = req.body || {};
+    if (!text && !photoBase64) {
+      return res.status(400).json({ ok: false, message: "Isi pesan atau lampiran gambar wajib diisi." });
+    }
+    const db = getDb();
+    let targets: Array<{ id: number; label: string }> = [];
+    if (target === "users") targets = db.users.map((u) => ({ id: u.id, label: `@${u.username || u.first_name}` }));
+    else if (target === "groups") targets = db.groups.map((g) => ({ id: g.id, label: g.title }));
+    else if (target === "user_id") targets = db.users.filter((u) => u.id === Number(targetId)).map((u) => ({ id: u.id, label: `@${u.username || u.first_name}` }));
+    else if (target === "group_id") targets = db.groups.filter((g) => g.id === Number(targetId)).map((g) => ({ id: g.id, label: g.title }));
+    else targets = [...db.users.map((u) => ({ id: u.id, label: `@${u.username || u.first_name}` })), ...db.groups.map((g) => ({ id: g.id, label: g.title }))];
+
+    let successCount = 0;
+    let failCount = 0;
+    for (const t of targets) {
+      const r = await dispatchTelegramMessage({
+        chatId: t.id,
+        targetLabel: t.label,
+        type: "broadcast",
+        text: text || "",
+        photoBase64: photoBase64 || null,
+      });
+      if (r.ok) successCount++;
+      else failCount++;
+    }
+
+    writeLog("BROADCAST", `@${req.adminUser!.username} → ${target} (${successCount} terkirim, ${failCount} gagal)`);
+    res.json({ ok: true, successCount, failCount });
+  });
+
+  router.post("/broadcast/schedule", requireSuperAdmin, (req: AuthedRequest, res) => {
+    const { target, targetId, label, text, waktuIso } = req.body || {};
+    const waktu = new Date(waktuIso).getTime();
+    if (!text || isNaN(waktu) || waktu <= Date.now()) {
+      return res.status(400).json({ ok: false, message: "Isi pesan dan waktu masa depan yang valid." });
+    }
+    const db = getDb();
+    const item = {
+      id: `bc_${Date.now()}`,
+      target: target || "all",
+      targetId: targetId ? Number(targetId) : null,
+      label: label || target || "all",
+      konten: { text },
+      waktu,
+      createdBy: req.adminUser!.username,
+      createdAt: Date.now(),
+    };
+    db.broadcastQueue.push(item);
+    saveDb();
+    writeLog("BROADCAST_JADWAL", `@${req.adminUser!.username} menjadwalkan broadcast ke ${item.label}`);
+    res.json({ ok: true, item });
+  });
+
+  router.delete("/broadcast/schedule/:id", requireSuperAdmin, (req, res) => {
+    const db = getDb();
+    const idx = db.broadcastQueue.findIndex((x) => x.id === req.params.id);
+    if (idx === -1) return res.status(404).json({ ok: false, message: "Jadwal tidak ditemukan." });
+    db.broadcastQueue.splice(idx, 1);
+    saveDb();
+    res.json({ ok: true });
+  });
+
+  /* ── 9. SANTRI, JURUSAN, IDENTITAS CADANGAN, ADMIN & JADWAL ── */
+  router.get("/users", (_req, res) => {
+    const db = getDb();
+    for (const u of db.users) ensureFallbackIdentity(u);
+    const santriNilaiMap = new Map<string, { no_induk: string; nama: string; kelas: string; username: string | null; chat_id: number | null }>();
+    for (const m of db.nilai) {
+      for (const ko of m.kelas || []) {
+        for (const [kelasKey, arr] of Object.entries(ko)) {
+          if (!Array.isArray(arr)) continue;
+          for (const s of arr) {
+            if (!santriNilaiMap.has(s.no_induk)) {
+              santriNilaiMap.set(s.no_induk, {
+                no_induk: s.no_induk,
+                nama: s.nama,
+                kelas: kelasKey,
+                username: s.username || null,
+                chat_id: s.chat_id || null,
+              });
+            }
+          }
+        }
+      }
+    }
+    res.json({
+      ok: true,
+      users: db.users,
+      groups: db.groups,
+      jurusanMap: KELAS_KE_JURUSAN,
+      settings: db.settings || { dailyUsernameReminderEnabled: true },
+      santriNilaiOptions: [...santriNilaiMap.values()].sort((a, b) => a.nama.localeCompare(b.nama)),
+    });
+  });
+
+  router.post("/users/set-jurusan", requireSuperAdmin, async (req: AuthedRequest, res) => {
+    const identifier = req.body?.userId || req.body?.username;
+    const kode = String(req.body?.kode || "").toLowerCase();
+    const jurusan = KELAS_KE_JURUSAN[kode];
+    if (!identifier || !jurusan) return res.status(400).json({ ok: false, message: "Identitas user atau kode jurusan tidak valid." });
+
+    const user = findBotUserByIdentifier(identifier);
+    if (!user) return res.status(404).json({ ok: false, message: "User belum terdaftar di bot." });
+
+    user.jurusan = jurusan;
+    saveDb();
+    const label = user.username ? `@${user.username}` : `${getUserDisplayName(user)} (${ensureFallbackIdentity(user)})`;
+    writeLog("SET_JURUSAN", `@${req.adminUser!.username} mengubah jurusan ${label} → ${jurusan}`);
+
+    await dispatchTelegramMessage({
+      chatId: user.id,
+      targetLabel: label,
+      type: "notif",
+      text: `📚 <b>Jurusan kamu telah diset oleh admin.</b>\nJurusan: <b>${jurusan}</b>`,
+      userId: user.id,
+    });
+    res.json({ ok: true, jurusan });
+  });
+
+  router.post("/users/simulate-start", async (req: AuthedRequest, res) => {
+    const first_name = String(req.body?.first_name || "").trim();
+    const last_name = String(req.body?.last_name || "").trim() || undefined;
+    const username = String(req.body?.username || "").replace(/^@/, "").trim() || undefined;
+    const city = String(req.body?.city || "").trim() || undefined;
+    if (!first_name) return res.status(400).json({ ok: false, message: "Nama depan wajib diisi." });
+
+    const db = getDb();
+    const customId = Number(req.body?.id) || Math.max(200010, ...db.users.map((u) => u.id)) + 1;
+    const result = await registerOrSyncTelegramUser({
+      id: customId,
+      first_name,
+      last_name,
+      username,
+    });
+    if (city) {
+      result.user.city = city;
+      saveDb();
+    }
+    writeLog(
+      "USER_START",
+      `@${req.adminUser!.username} mendaftarkan /start user ${getUserDisplayName(result.user)} (${result.user.username ? `@${result.user.username}` : result.backupId})`,
+    );
+    res.json({ ok: true, user: result.user, backupId: result.backupId });
+  });
+
+  router.post("/users/reminder-settings", requireSuperAdmin, (req: AuthedRequest, res) => {
+    const db = getDb();
+    const enabled = Boolean(req.body?.dailyUsernameReminderEnabled);
+    db.settings = { ...(db.settings || {}), dailyUsernameReminderEnabled: enabled };
+    saveDb();
+    writeLog("REMINDER_SETTINGS", `@${req.adminUser!.username} mengubah pengingat username harian → ${enabled ? "AKTIF" : "NONAKTIF"}`);
+    res.json({ ok: true, settings: db.settings });
+  });
+
+  router.post("/users/send-username-reminders", async (req: AuthedRequest, res) => {
+    const force = Boolean(req.body?.force);
+    const summary = await runDailyUsernameReminders({
+      force,
+      triggeredBy: req.adminUser!.username,
+    });
+    res.json({ ok: true, ...summary });
+  });
+
+  router.post("/users/:id/send-username-reminder", async (req: AuthedRequest, res) => {
+    const userId = Number(req.params.id);
+    const db = getDb();
+    const user = db.users.find((u) => u.id === userId);
+    if (!user) return res.status(404).json({ ok: false, message: "User tidak ditemukan." });
+    if (user.username) return res.status(400).json({ ok: false, message: `@${user.username} sudah memiliki username.` });
+
+    const r = await sendUsernameReminderToUser(user, { force: true, triggeredBy: req.adminUser!.username });
+    if (!r.sent) return res.status(500).json({ ok: false, message: `Gagal mengirim notifikasi: ${r.reason}` });
+    res.json({ ok: true, user });
+  });
+
+  router.post("/users/:id/dismiss-username-notif", async (req: AuthedRequest, res) => {
+    const userId = Number(req.params.id);
+    const r = await dismissUsernameReminder(userId, req.body?.by || `@${req.adminUser!.username}`);
+    if (!r.ok) return res.status(404).json({ ok: false, message: "User tidak ditemukan." });
+    res.json({ ok: true, user: r.user });
+  });
+
+  router.post("/users/:id/restore-username-notif", (req: AuthedRequest, res) => {
+    const userId = Number(req.params.id);
+    const r = restoreUsernameReminder(userId, req.adminUser!.username);
+    if (!r.ok) return res.status(404).json({ ok: false, message: "User tidak ditemukan." });
+    res.json({ ok: true, user: r.user });
+  });
+
+  router.post("/users/:id/set-username", async (req: AuthedRequest, res) => {
+    const userId = Number(req.params.id);
+    const r = await assignUsernameAndSync(userId, req.body?.username, `@${req.adminUser!.username}`);
+    if (!r.ok) return res.status(400).json({ ok: false, message: r.message });
+    res.json({ ok: true, user: r.user });
+  });
+
+  router.post("/users/:id/link-santri", (req: AuthedRequest, res) => {
+    const userId = Number(req.params.id);
+    const noInduk = String(req.body?.no_induk || "").trim();
+    if (!noInduk) return res.status(400).json({ ok: false, message: "No. Induk santri wajib dipilih." });
+    const r = linkUserToSantriNilai(userId, noInduk, req.adminUser!.username);
+    if (!r.ok) return res.status(400).json({ ok: false, message: r.message });
+    res.json({ ok: true, santriNama: r.santriNama });
+  });
+
+  router.get("/admins", requireSuperAdmin, (_req, res) => {
+    const db = getDb();
+    res.json({
+      ok: true,
+      admins: db.admins.map((a) => ({ ...a, levelLabel: labelLevel(a.level) })),
+    });
+  });
+
+  router.post("/admins", requireSuperAdmin, (req: AuthedRequest, res) => {
+    const uname = String(req.body?.username || "").replace(/^@/, "").trim();
+    const level = req.body?.level === "superadmin" ? "superadmin" : req.body?.level === "dosen" ? "dosen" : null;
+    if (!uname || !level) return res.status(400).json({ ok: false, message: "Username dan level wajib valid." });
+
+    const db = getDb();
+    const existing = db.admins.find((a) => a.username.toLowerCase() === uname.toLowerCase());
+    if (existing) {
+      existing.level = level;
+    } else {
+      db.admins.push({ username: uname, level, fromConfig: false, addedAt: Date.now() });
+    }
+    saveDb();
+    writeLog("ADMIN_UPDATE", `@${req.adminUser!.username} mengatur @${uname} sebagai ${level}`);
+    res.json({ ok: true });
+  });
+
+  router.delete("/admins/:username", requireSuperAdmin, (req: AuthedRequest, res) => {
+    const target = req.params.username;
+    if (target.toLowerCase() === req.adminUser!.username.toLowerCase()) {
+      return res.status(400).json({ ok: false, message: "Tidak bisa menghapus akun sendiri." });
+    }
+    const db = getDb();
+    const idx = db.admins.findIndex((a) => a.username.toLowerCase() === target.toLowerCase());
+    if (idx === -1) return res.status(404).json({ ok: false, message: "Admin tidak ditemukan." });
+    if (db.admins[idx].fromConfig) {
+      return res.status(400).json({ ok: false, message: "Super admin utama dari config tidak bisa dihapus." });
+    }
+    db.admins.splice(idx, 1);
+    saveDb();
+    writeLog("ADMIN_HAPUS", `@${req.adminUser!.username} menghapus admin @${target}`);
+    res.json({ ok: true });
+  });
+
+  router.get("/jadwal", (_req, res) => {
+    res.json({ ok: true, data: getDb().jadwal });
+  });
+
+  /* ── 10. IMPORT CSV (spreadsheet-to-json & csv-to-jadwal) ── */
+  function parseCsvRows(rawText: string): { headers: string[]; rows: Record<string, string>[] } {
+    const clean = String(rawText || "").replace(/^\uFEFF/, "").trim();
+    if (!clean) return { headers: [], rows: [] };
+    const lines = clean.split(/\r?\n/).filter((l) => l.trim().length > 0);
+    if (!lines.length) return { headers: [], rows: [] };
+
+    const firstLine = lines[0];
+    const commaCount = (firstLine.match(/,/g) || []).length;
+    const semiCount = (firstLine.match(/;/g) || []).length;
+    const delim = semiCount > commaCount ? ";" : ",";
+
+    const parseLine = (line: string): string[] => {
+      const out: string[] = [];
+      let cur = "";
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          if (inQuotes && line[i + 1] === '"') {
+            cur += '"';
+            i++;
+          } else {
+            inQuotes = !inQuotes;
+          }
+        } else if (ch === delim && !inQuotes) {
+          out.push(cur.trim());
+          cur = "";
+        } else {
+          cur += ch;
+        }
+      }
+      out.push(cur.trim());
+      return out;
+    };
+
+    const headers = parseLine(lines[0]).map((h) => h.trim());
+    const rows = lines.slice(1).map((line) => {
+      const vals = parseLine(line);
+      const obj: Record<string, string> = {};
+      headers.forEach((h, idx) => {
+        obj[h] = vals[idx] ?? "";
+      });
+      return obj;
+    });
+    return { headers, rows };
+  }
+
+  router.post("/nilai/import-csv", async (req: AuthedRequest, res) => {
+    const { matkul, dosen, kelasKey, csvText, kirimNotif } = req.body || {};
+    const targetMatkul = String(matkul || "").trim();
+    const targetKelas = String(kelasKey || "").trim().toLowerCase();
+    if (!targetMatkul || !targetKelas || !csvText) {
+      return res.status(400).json({ ok: false, message: "Mata kuliah, kelas, dan file CSV wajib diisi." });
+    }
+
+    const { headers, rows } = parseCsvRows(csvText);
+    if (!headers.length || !rows.length) {
+      return res.status(400).json({ ok: false, message: "File CSV kosong atau format header tidak valid." });
+    }
+
+    const findCol = (candidates: string[]) =>
+      headers.find((h) => candidates.includes(h.toLowerCase().trim()));
+
+    const colNo = findCol(["no", "no."]);
+    const colNoInduk = findCol(["no_induk", "no induk", "nim", "nis", "id"]);
+    const colNama = findCol(["nama", "nama_santri", "nama santri", "nama lengkap", "name"]);
+    const colUser = findCol(["username", "telegram", "uname"]);
+    const colKomentarUmum = findCol(["komentar", "catatan", "comment"]);
+    const colUtsQuiz = findCol(["uts_quiz", "uts quiz"]);
+    const colUtsPraktik = findCol(["uts_praktik", "uts praktik"]);
+    const colUasQuiz = findCol(["uas_quiz", "uas quiz"]);
+    const colUasPraktik = findCol(["uas_praktik", "uas praktik"]);
+
+    if (!colNama) {
+      return res.status(400).json({ ok: false, message: "Kolom 'nama' tidak ditemukan di CSV." });
+    }
+
+    const pertemuanCols: Array<{ header: string; pKey: string }> = [];
+    const komentarCols: Record<string, string> = {};
+    for (const h of headers) {
+      const lc = h.toLowerCase().trim();
+      const pMatch = lc.match(/^(?:p|pertemuan[\s_-]*)(\d+)$/i) || lc.match(/^(\d+)$/);
+      if (pMatch) {
+        pertemuanCols.push({ header: h, pKey: pMatch[1] });
+        continue;
+      }
+      const kMatch = lc.match(/^(?:k|komentar[\s_-]*p?|catatan[\s_-]*p?)(\d+)$/i);
+      if (kMatch) {
+        komentarCols[kMatch[1]] = h;
+      }
+    }
+
+    const db = getDb();
+    let m = db.nilai.find((x) => x.matkul.toLowerCase() === targetMatkul.toLowerCase());
+    if (!m) {
+      m = {
+        matkul: targetMatkul,
+        dosen: String(dosen || `@${req.adminUser!.username}`).trim(),
+        kelas: [{ [targetKelas]: [] }],
+      };
+      db.nilai.push(m);
+    }
+
+    let arr: SantriNilai[] | undefined;
+    for (const ko of m.kelas) {
+      if (Array.isArray(ko[targetKelas])) {
+        arr = ko[targetKelas];
+        break;
+      }
+    }
+    if (!arr) {
+      arr = [];
+      m.kelas.push({ [targetKelas]: arr });
+    }
+
+    let addedCount = 0;
+    let updatedCount = 0;
+    let notified = 0;
+
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      const nama = (row[colNama] || "").trim();
+      if (!nama) continue;
+
+      const noInduk = colNoInduk ? (row[colNoInduk] || "").trim() : "";
+      const username = colUser ? (row[colUser] || "").replace(/^@/, "").trim() || null : null;
+      const noVal = colNo ? parseInt(row[colNo], 10) : NaN;
+
+      let santri = arr.find(
+        (s) =>
+          (noInduk && s.no_induk === noInduk) ||
+          s.nama.toLowerCase() === nama.toLowerCase(),
+      );
+
+      if (!santri) {
+        santri = {
+          no: !isNaN(noVal) ? noVal : arr.length + 1,
+          no_induk: noInduk || `${Date.now().toString().slice(-6)}${i + 1}`,
+          nama,
+          username,
+          nilai_pertemuan: {},
+          uts_quiz: null,
+          uts_praktik: null,
+          uas_quiz: null,
+          uas_praktik: null,
+        };
+        arr.push(santri);
+        addedCount++;
+      } else {
+        if (username) santri.username = username;
+        if (!isNaN(noVal)) santri.no = noVal;
+        updatedCount++;
+      }
+
+      const changedNotes: string[] = [];
+      for (const pc of pertemuanCols) {
+        const rawScore = (row[pc.header] || "").replace(",", ".").trim();
+        const kCol = komentarCols[pc.pKey];
+        const rawKomen = kCol ? (row[kCol] || "").trim() : colKomentarUmum ? (row[colKomentarUmum] || "").trim() : undefined;
+        const oldScore = santri.nilai_pertemuan[pc.pKey]?.nilai ?? null;
+        const parsedScore = rawScore === "" || rawScore === "-" ? null : Number(rawScore);
+
+        if (parsedScore !== null && !isNaN(parsedScore)) {
+          const bounded = Math.max(0, Math.min(100, parsedScore));
+          santri.nilai_pertemuan[pc.pKey] = {
+            nilai: bounded,
+            komentar: rawKomen !== undefined ? rawKomen : santri.nilai_pertemuan[pc.pKey]?.komentar || "",
+          };
+          if (bounded !== oldScore) {
+            changedNotes.push(`P${pc.pKey}: ${oldScore ?? "—"} → <b>${bounded}</b>`);
+          }
+        } else if (rawKomen !== undefined) {
+          if (!santri.nilai_pertemuan[pc.pKey]) {
+            santri.nilai_pertemuan[pc.pKey] = { nilai: oldScore, komentar: rawKomen };
+          } else {
+            santri.nilai_pertemuan[pc.pKey].komentar = rawKomen;
+          }
+        }
+      }
+
+      const parseOpt = (col?: string) => {
+        if (!col) return undefined;
+        const v = (row[col] || "").replace(",", ".").trim();
+        if (v === "" || v === "-") return null;
+        const n = Number(v);
+        return isNaN(n) ? undefined : Math.max(0, Math.min(100, n));
+      };
+      const uq = parseOpt(colUtsQuiz);
+      const up = parseOpt(colUtsPraktik);
+      const aq = parseOpt(colUasQuiz);
+      const ap = parseOpt(colUasPraktik);
+      if (uq !== undefined) santri.uts_quiz = uq;
+      if (up !== undefined) santri.uts_praktik = up;
+      if (aq !== undefined) santri.uas_quiz = aq;
+      if (ap !== undefined) santri.uas_praktik = ap;
+
+      if (kirimNotif && changedNotes.length > 0) {
+        const u = findUserForSantri(santri);
+        if (u) {
+          await dispatchTelegramMessage({
+            chatId: u.id,
+            targetLabel: u.username ? `@${u.username}` : `${santri.nama} (${ensureFallbackIdentity(u)})`,
+            type: "notif",
+            text: `📥 <b>Update Nilai CSV — ${m.matkul}</b>\n${changedNotes.join("\n")}`,
+            userId: u.id,
+          });
+          notified++;
+        }
+      }
+    }
+
+    recalcAllNilai(db.nilai);
+    if (!kirimNotif) {
+      db.snapshotNilai = JSON.parse(JSON.stringify(db.nilai));
+    }
+    saveDb();
+    writeLog(
+      "NILAI_IMPORT_CSV",
+      `@${req.adminUser!.username} mengimpor CSV ke ${m.matkul} (${targetKelas.toUpperCase()}): ${addedCount} baru, ${updatedCount} diperbarui`,
+    );
+    res.json({
+      ok: true,
+      matkul: m.matkul,
+      kelasKey: targetKelas,
+      addedCount,
+      updatedCount,
+      notified,
+      totalRows: addedCount + updatedCount,
+    });
+  });
+
+  router.post("/jadwal/import-csv", (req: AuthedRequest, res) => {
+    const { jurusan, peminatan, csvText, replaceExisting } = req.body || {};
+    const targetJurusan = String(jurusan || "PPL").trim();
+    const targetPeminatan = String(peminatan || "").trim();
+    if (!csvText) {
+      return res.status(400).json({ ok: false, message: "File CSV jadwal wajib diisi." });
+    }
+
+    const { headers, rows } = parseCsvRows(csvText);
+    if (!headers.length || !rows.length) {
+      return res.status(400).json({ ok: false, message: "File CSV kosong atau tidak valid." });
+    }
+
+    const findCol = (candidates: string[]) =>
+      headers.find((h) => candidates.includes(h.toLowerCase().trim()));
+
+    const colWeek = findCol(["week", "pekan", "minggu"]);
+    const colHari = findCol(["hari", "day"]);
+    const colTanggal = findCol(["tanggal", "date", "tgl"]);
+    const colMapel = findCol(["mapel", "mata_kuliah", "mata kuliah", "matkul", "materi"]);
+
+    if (!colHari || !colTanggal || !colMapel) {
+      return res.status(400).json({
+        ok: false,
+        message: "Header CSV jadwal harus memiliki kolom: hari, tanggal, dan mapel.",
+      });
+    }
+
+    const weekMap = new Map<number, Array<{ hari: string; tanggal: string; mapel: string }>>();
+    let rowCount = 0;
+
+    for (const row of rows) {
+      const hari = (row[colHari] || "").trim();
+      const tanggal = (row[colTanggal] || "").trim();
+      const mapel = (row[colMapel] || "").trim();
+      if (!hari || !tanggal || !mapel) continue;
+
+      const wkNum = colWeek ? parseInt(row[colWeek], 10) || 1 : 1;
+      if (!weekMap.has(wkNum)) weekMap.set(wkNum, []);
+      weekMap.get(wkNum)!.push({ hari, tanggal, mapel });
+      rowCount++;
+    }
+
+    if (!rowCount) {
+      return res.status(400).json({ ok: false, message: "Tidak ada baris jadwal yang valid di CSV." });
+    }
+
+    const jadwalMingguan = [...weekMap.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([week, jadwal_harian]) => ({ week, jadwal_harian }));
+
+    const db = getDb();
+    const existing = db.jadwal.find(
+      (j) =>
+        j.jurusan.toLowerCase() === targetJurusan.toLowerCase() &&
+        (j.peminatan || "").toLowerCase() === targetPeminatan.toLowerCase(),
+    );
+
+    if (existing) {
+      if (replaceExisting) {
+        existing.jadwal_mingguan = jadwalMingguan;
+      } else {
+        for (const newW of jadwalMingguan) {
+          const oldW = existing.jadwal_mingguan.find((w) => w.week === newW.week);
+          if (oldW) {
+            for (const h of newW.jadwal_harian) {
+              const idx = oldW.jadwal_harian.findIndex((x) => x.tanggal === h.tanggal);
+              if (idx >= 0) oldW.jadwal_harian[idx] = h;
+              else oldW.jadwal_harian.push(h);
+            }
+          } else {
+            existing.jadwal_mingguan.push(newW);
+          }
+        }
+        existing.jadwal_mingguan.sort((a, b) => a.week - b.week);
+      }
+    } else {
+      db.jadwal.push({
+        jurusan: targetJurusan,
+        peminatan: targetPeminatan || undefined,
+        jadwal_mingguan: jadwalMingguan,
+      });
+    }
+
+    saveDb();
+    writeLog(
+      "JADWAL_IMPORT_CSV",
+      `@${req.adminUser!.username} mengimpor CSV jadwal ${targetJurusan}${targetPeminatan ? ` - ${targetPeminatan}` : ""} (${rowCount} entri)`,
+    );
+    res.json({ ok: true, weekCount: jadwalMingguan.length, rowCount });
+  });
+
+  /* ── 10. ERROR LOGS & GEMINI AI AGENT (WITH SENSITIVE APPROVAL GATE) ── */
+  router.post("/errors/report-client", (req: AuthedRequest, res) => {
+    const { message, stack, route, severity, componentStack } = req.body || {};
+    const cleanMsg = String(message || "").trim();
+    if (!cleanMsg) {
+      return res.status(400).json({ ok: false, message: "Pesan error tidak boleh kosong." });
+    }
+    const entry = recordError({
+      source: "client",
+      severity: severity === "critical" || severity === "warn" ? severity : "error",
+      code: "CLIENT_RUNTIME_ERROR",
+      route: typeof route === "string" ? route.slice(0, 200) : "/",
+      method: "UI",
+      message: cleanMsg,
+      stack: typeof stack === "string" ? stack : undefined,
+      context: {
+        actor: req.adminUser?.username,
+        role: req.adminUser?.level,
+        componentStack: typeof componentStack === "string" ? componentStack.slice(0, 1200) : undefined,
+      },
+    });
+    res.json({ ok: true, id: entry?.id || null });
+  });
+
+  router.get("/errors", requireStaff, (req, res) => {
+    const status = String(req.query.status || "all");
+    const source = String(req.query.source || "all");
+    const store = readErrorStore();
+    const filtered = store.errors.filter((e) => {
+      if (status === "open" && e.resolved) return false;
+      if (status === "resolved" && !e.resolved) return false;
+      if (source !== "all" && e.source !== source) return false;
+      return true;
+    });
+    res.json({
+      ok: true,
+      errors: filtered,
+      stats: {
+        total: store.errors.length,
+        open: store.errors.filter((e) => !e.resolved).length,
+        resolved: store.errors.filter((e) => e.resolved).length,
+        critical: store.errors.filter((e) => !e.resolved && e.severity === "critical").length,
+      },
+    });
+  });
+
+  router.post("/errors/:id/resolve", requireStaff, (req: AuthedRequest, res) => {
+    const updated = resolveErrorEntry(String(req.params.id), req.adminUser!.username);
+    if (!updated) return res.status(404).json({ ok: false, message: "Error log tidak ditemukan." });
+    writeLog("ERROR_RESOLVE", `@${req.adminUser!.username} menandai error ${updated.id} selesai`);
+    res.json({ ok: true, entry: updated });
+  });
+
+  router.post("/errors/:id/reopen", requireStaff, (req: AuthedRequest, res) => {
+    const updated = reopenErrorEntry(String(req.params.id));
+    if (!updated) return res.status(404).json({ ok: false, message: "Error log tidak ditemukan." });
+    res.json({ ok: true, entry: updated });
+  });
+
+  router.delete("/errors/resolved", requireSuperAdmin, (req: AuthedRequest, res) => {
+    const removed = clearResolvedErrorEntries();
+    writeLog("ERROR_PRUNE", `@${req.adminUser!.username} membersihkan ${removed} error berstatus selesai`);
+    res.json({ ok: true, removed });
+  });
+
+  router.get("/errors/export", requireStaff, (req, res) => {
+    const format = String(req.query.format || "json").toLowerCase();
+    if (format === "md" || format === "markdown") {
+      res.setHeader("Content-Type", "text/markdown; charset=utf-8");
+      return res.send(buildHandoffMarkdown());
+    }
+    res.json(buildHandoffPayload());
+  });
+
+  router.get("/ai-agent/state", requireStaff, (_req, res) => {
+    const aiStore = readAiAgentStore();
+    const errorStore = readErrorStore();
+    let patternsGuide = "";
+    try {
+      const p = path.resolve(process.cwd(), "AI_AGENT_PATTERNS.md");
+      if (fs.existsSync(p)) patternsGuide = fs.readFileSync(p, "utf-8");
+    } catch {
+      patternsGuide = "";
+    }
+    res.json({
+      ok: true,
+      health: inspectSystemHealth(),
+      runs: aiStore.runs,
+      approvals: aiStore.approvals,
+      errors: errorStore.errors,
+      patternsGuide,
+      geminiConfigured: Boolean(
+        (process.env.GEMINI_API_KEY || "").trim() &&
+          process.env.GEMINI_API_KEY !== "MY_GEMINI_API_KEY",
+      ),
+    });
+  });
+
+  router.post("/ai-agent/analyze", requireStaff, async (req: AuthedRequest, res) => {
+    const { prompt, errorId } = req.body || {};
+    const cleanPrompt = String(prompt || "").trim();
+    if (!cleanPrompt && !errorId) {
+      return res.status(400).json({ ok: false, message: "Masukkan pertanyaan atau pilih error yang ingin dianalisis." });
+    }
+    const result = await runAiAgentAnalysis({
+      actor: req.adminUser!.username,
+      prompt: cleanPrompt || `Analisis akar masalah dan solusi untuk error ${errorId}`,
+      errorId: typeof errorId === "string" && errorId ? errorId : undefined,
+    });
+    if (!result.ok) {
+      return res.status(502).json({
+        ok: false,
+        message: result.error || "Gagal memproses AI Agent Gemini.",
+        run: result.run,
+      });
+    }
+    res.json(result);
+  });
+
+  router.post("/ai-agent/approvals/:id/decide", requireSuperAdmin, async (req: AuthedRequest, res) => {
+    const decision = req.body?.decision === "approve" ? "approve" : req.body?.decision === "reject" ? "reject" : null;
+    if (!decision) {
+      return res.status(400).json({ ok: false, message: "Keputusan harus 'approve' atau 'reject'." });
+    }
+    const result = await decideApprovalRequest({
+      approvalId: String(req.params.id),
+      decision,
+      adminUsername: req.adminUser!.username,
+      note: typeof req.body?.note === "string" ? req.body.note.slice(0, 400) : undefined,
+    });
+    res.status(result.ok ? 200 : result.statusCode || 400).json(result);
+  });
+
+  router.get("/ai-agent/export", requireStaff, (req, res) => {
+    const format = String(req.query.format || "json").toLowerCase();
+    if (format === "md" || format === "markdown") {
+      res.setHeader("Content-Type", "text/markdown; charset=utf-8");
+      return res.send(buildHandoffMarkdown());
+    }
+    res.json(buildHandoffPayload());
+  });
+
+  return router;
+}

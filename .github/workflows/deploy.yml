@@ -1,0 +1,111 @@
+name: CI/CD PeTIK Web Dashboard
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  ci:
+    name: Build & Typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+
+      - name: TypeScript typecheck
+        run: npm run lint
+
+      - name: Build production frontend
+        run: npm run build
+
+  deploy:
+    name: Deploy to VPS (Port 5000)
+    needs: ci
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate VPS secrets
+        run: |
+          if [ -z "${{ secrets.VPS_HOST }}" ] || [ -z "${{ secrets.VPS_USER }}" ] || [ -z "${{ secrets.VPS_SSH_KEY }}" ]; then
+            echo "ERROR: Set GitHub Secrets VPS_HOST, VPS_USER, dan VPS_SSH_KEY terlebih dahulu."
+            exit 1
+          fi
+
+      - name: Deploy over SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_APP_DIR: ${{ secrets.VPS_APP_DIR }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -p "$VPS_PORT" -H "$VPS_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+
+          ssh -i ~/.ssh/deploy_key -p "$VPS_PORT" -o StrictHostKeyChecking=accept-new "$VPS_USER@$VPS_HOST" bash -s <<EOF
+            set -e
+            [ -s "\$HOME/.nvm/nvm.sh" ] && . "\$HOME/.nvm/nvm.sh" || true
+            export PATH="\$HOME/.local/bin:/usr/local/bin:\$PATH"
+
+            APP_DIR="$VPS_APP_DIR"
+            if [ -z "\$APP_DIR" ]; then
+              APP_DIR="\$HOME/petik-web"
+            fi
+            APP_DIR="\${APP_DIR/#\~/\$HOME}"
+
+            if [ ! -d "\$APP_DIR/.git" ]; then
+              mkdir -p "\$APP_DIR"
+              git clone "$REPO_URL" "\$APP_DIR"
+            fi
+
+            cd "\$APP_DIR"
+            git fetch origin main
+            git reset --hard origin/main
+
+            if [ -f package-lock.json ]; then
+              npm ci
+            else
+              npm install
+            fi
+            npm run build
+
+            export NODE_ENV=production
+            export PORT=5000
+            export WEB_PORT=5000
+
+            if pm2 describe petik-web >/dev/null 2>&1; then
+              pm2 restart petik-web --update-env
+            else
+              pm2 start npx --name petik-web -- tsx server.ts
+              pm2 save
+            fi
+
+            sleep 2
+            STATUS_CODE=\$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:5000/api/auth/me || true)
+            echo "Health check /api/auth/me HTTP status: \$STATUS_CODE"
+            if [ "\$STATUS_CODE" != "200" ] && [ "\$STATUS_CODE" != "401" ]; then
+              pm2 logs petik-web --lines 30 --nostream || true
+              exit 1
+            fi
+          EOF

@@ -1,0 +1,3172 @@
+{
+  "data": [
+    {
+      "jurusan": "Pengelolaan Sistem dan Jaringan",
+      "peminatan": null,
+      "jadwal_mingguan": [
+        {
+          "week": 1,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-08-31",
+              "hari": "Senin",
+              "mapel": "Pengantar Sistem Komputer"
+            },
+            {
+              "tanggal": "2026-09-01",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Python Dasar"
+            },
+            {
+              "tanggal": "2026-09-02",
+              "hari": "Rabu",
+              "mapel": "Pengantar Sistem Komputer"
+            },
+            {
+              "tanggal": "2026-09-03",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Python Dasar"
+            },
+            {
+              "tanggal": "2026-09-04",
+              "hari": "Jum'at",
+              "mapel": "Pengantar Sistem Komputer"
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-09-07",
+              "hari": "Senin",
+              "mapel": "Pengantar Sistem Komputer"
+            },
+            {
+              "tanggal": "2026-09-08",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Python Dasar"
+            },
+            {
+              "tanggal": "2026-09-09",
+              "hari": "Rabu",
+              "mapel": "Pengantar Sistem Komputer"
+            },
+            {
+              "tanggal": "2026-09-10",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Python Dasar"
+            },
+            {
+              "tanggal": "2026-09-11",
+              "hari": "Jum'at",
+              "mapel": "Pengantar Sistem Komputer"
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-09-14",
+              "hari": "Senin",
+              "mapel": "Pengantar Sistem Komputer"
+            },
+            {
+              "tanggal": "2026-09-15",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Python Dasar"
+            },
+            {
+              "tanggal": "2026-09-16",
+              "hari": "Rabu",
+              "mapel": "Pengantar Sistem Komputer"
+            },
+            {
+              "tanggal": "2026-09-17",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Python Dasar"
+            },
+            {
+              "tanggal": "2026-09-18",
+              "hari": "Jum'at",
+              "mapel": "Pengantar Sistem Komputer"
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-09-21",
+              "hari": "Senin",
+              "mapel": "Pengantar Sistem Komputer"
+            },
+            {
+              "tanggal": "2026-09-22",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Python Dasar"
+            },
+            {
+              "tanggal": "2026-09-23",
+              "hari": "Rabu",
+              "mapel": "Pengantar Jaringan Komputer"
+            },
+            {
+              "tanggal": "2026-09-24",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Python Dasar"
+            },
+            {
+              "tanggal": "2026-09-25",
+              "hari": "Jum'at",
+              "mapel": "Pengantar Jaringan Komputer"
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-09-28",
+              "hari": "Senin",
+              "mapel": "Linux Fundamental"
+            },
+            {
+              "tanggal": "2026-09-29",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Python Dasar"
+            },
+            {
+              "tanggal": "2026-09-30",
+              "hari": "Rabu",
+              "mapel": "Pengantar Jaringan Komputer"
+            },
+            {
+              "tanggal": "2026-10-01",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Python Dasar"
+            },
+            {
+              "tanggal": "2026-10-02",
+              "hari": "Jum'at",
+              "mapel": "Pengantar Jaringan Komputer"
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-10-05",
+              "hari": "Senin",
+              "mapel": "Linux Fundamental"
+            },
+            {
+              "tanggal": "2026-10-06",
+              "hari": "Selasa",
+              "mapel": "Pengantar Jaringan Komputer"
+            },
+            {
+              "tanggal": "2026-10-07",
+              "hari": "Rabu",
+              "mapel": "Pengantar Jaringan Komputer"
+            },
+            {
+              "tanggal": "2026-10-08",
+              "hari": "Kamis",
+              "mapel": "Linux Fundamental"
+            },
+            {
+              "tanggal": "2026-10-09",
+              "hari": "Jum'at",
+              "mapel": "Pengantar Jaringan Komputer"
+            }
+          ]
+        },
+        {
+          "week": 7,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-10-12",
+              "hari": "Senin",
+              "mapel": "Linux Fundamental"
+            },
+            {
+              "tanggal": "2026-10-13",
+              "hari": "Selasa",
+              "mapel": "Pengantar Jaringan Komputer"
+            },
+            {
+              "tanggal": "2026-10-14",
+              "hari": "Rabu",
+              "mapel": "Pengantar Jaringan Komputer"
+            },
+            {
+              "tanggal": "2026-10-15",
+              "hari": "Kamis",
+              "mapel": "Linux Fundamental"
+            },
+            {
+              "tanggal": "2026-10-16",
+              "hari": "Jum'at",
+              "mapel": "Pengantar Jaringan Komputer"
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-10-19",
+              "hari": "Senin",
+              "mapel": "Linux Fundamental"
+            },
+            {
+              "tanggal": "2026-10-20",
+              "hari": "Selasa",
+              "mapel": "Pengantar Jaringan Komputer"
+            },
+            {
+              "tanggal": "2026-10-21",
+              "hari": "Rabu",
+              "mapel": "Pengantar Jaringan Komputer"
+            },
+            {
+              "tanggal": "2026-10-22",
+              "hari": "Kamis",
+              "mapel": "Linux Fundamental"
+            },
+            {
+              "tanggal": "2026-10-23",
+              "hari": "Jum'at",
+              "mapel": "Administrasi Sistem Linux"
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-10-26",
+              "hari": "Senin",
+              "mapel": "Linux Fundamental"
+            },
+            {
+              "tanggal": "2026-10-27",
+              "hari": "Selasa",
+              "mapel": "Administrasi Sistem Linux"
+            },
+            {
+              "tanggal": "2026-10-28",
+              "hari": "Rabu",
+              "mapel": "Administrasi Sistem Linux"
+            },
+            {
+              "tanggal": "2026-10-29",
+              "hari": "Kamis",
+              "mapel": "Linux Fundamental"
+            },
+            {
+              "tanggal": "2026-10-30",
+              "hari": "Jum'at",
+              "mapel": "Administrasi Sistem Linux"
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-11-02",
+              "hari": "Senin",
+              "mapel": "Linux Fundamental"
+            },
+            {
+              "tanggal": "2026-11-03",
+              "hari": "Selasa",
+              "mapel": "Administrasi Sistem Linux"
+            },
+            {
+              "tanggal": "2026-11-04",
+              "hari": "Rabu",
+              "mapel": "Administrasi Sistem Linux"
+            },
+            {
+              "tanggal": "2026-11-05",
+              "hari": "Kamis",
+              "mapel": "Linux Fundamental"
+            },
+            {
+              "tanggal": "2026-11-06",
+              "hari": "Jum'at",
+              "mapel": "Administrasi Sistem Linux"
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-11-09",
+              "hari": "Senin",
+              "mapel": "Linux Fundamental"
+            },
+            {
+              "tanggal": "2026-11-10",
+              "hari": "Selasa",
+              "mapel": "Administrasi Sistem Linux"
+            },
+            {
+              "tanggal": "2026-11-11",
+              "hari": "Rabu",
+              "mapel": "Administrasi Sistem Linux"
+            },
+            {
+              "tanggal": "2026-11-12",
+              "hari": "Kamis",
+              "mapel": "Linux Fundamental"
+            },
+            {
+              "tanggal": "2026-11-13",
+              "hari": "Jum'at",
+              "mapel": "Administrasi Sistem Linux"
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-11-16",
+              "hari": "Senin",
+              "mapel": "Linux Fundamental"
+            },
+            {
+              "tanggal": "2026-11-17",
+              "hari": "Selasa",
+              "mapel": "Administrasi Sistem Linux"
+            },
+            {
+              "tanggal": "2026-11-18",
+              "hari": "Rabu",
+              "mapel": "Administrasi Jaringan Linux"
+            },
+            {
+              "tanggal": "2026-11-19",
+              "hari": "Kamis",
+              "mapel": "Linux Fundamental"
+            },
+            {
+              "tanggal": "2026-11-20",
+              "hari": "Jum'at",
+              "mapel": "Administrasi Jaringan Linux"
+            }
+          ]
+        },
+        {
+          "week": 13,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-11-23",
+              "hari": "Senin",
+              "mapel": "Administrasi Jaringan Linux"
+            },
+            {
+              "tanggal": "2026-11-24",
+              "hari": "Selasa",
+              "mapel": "Keamanan Sistem Linux"
+            },
+            {
+              "tanggal": "2026-11-25",
+              "hari": "Rabu",
+              "mapel": "Administrasi Jaringan Linux"
+            },
+            {
+              "tanggal": "2026-11-26",
+              "hari": "Kamis",
+              "mapel": "Administrasi Jaringan Linux"
+            },
+            {
+              "tanggal": "2026-11-27",
+              "hari": "Jum'at",
+              "mapel": "Administrasi Jaringan Linux"
+            }
+          ]
+        },
+        {
+          "week": 14,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-11-30",
+              "hari": "Senin",
+              "mapel": "Administrasi Jaringan Linux"
+            },
+            {
+              "tanggal": "2026-12-01",
+              "hari": "Selasa",
+              "mapel": "Keamanan Sistem Linux"
+            },
+            {
+              "tanggal": "2026-12-02",
+              "hari": "Rabu",
+              "mapel": "Administrasi Jaringan Linux"
+            },
+            {
+              "tanggal": "2026-12-03",
+              "hari": "Kamis",
+              "mapel": "Administrasi Jaringan Linux"
+            },
+            {
+              "tanggal": "2026-12-04",
+              "hari": "Jum'at",
+              "mapel": "Administrasi Jaringan Linux"
+            }
+          ]
+        },
+        {
+          "week": 15,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-12-07",
+              "hari": "Senin",
+              "mapel": "Administrasi Jaringan Linux"
+            },
+            {
+              "tanggal": "2026-12-08",
+              "hari": "Selasa",
+              "mapel": "Keamanan Sistem Linux"
+            },
+            {
+              "tanggal": "2026-12-09",
+              "hari": "Rabu",
+              "mapel": "Administrasi Jaringan Linux"
+            },
+            {
+              "tanggal": "2026-12-10",
+              "hari": "Kamis",
+              "mapel": "Keamanan Sistem Linux"
+            },
+            {
+              "tanggal": "2026-12-11",
+              "hari": "Jum'at",
+              "mapel": "Keamanan Sistem Linux"
+            }
+          ]
+        },
+        {
+          "week": 16,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-12-14",
+              "hari": "Senin",
+              "mapel": "Keamanan Sistem Linux"
+            },
+            {
+              "tanggal": "2026-12-15",
+              "hari": "Selasa",
+              "mapel": "Keamanan Sistem Linux"
+            },
+            {
+              "tanggal": "2026-12-16",
+              "hari": "Rabu",
+              "mapel": "Keamanan Sistem Linux"
+            },
+            {
+              "tanggal": "2026-12-17",
+              "hari": "Kamis",
+              "mapel": "Keamanan Sistem Linux"
+            },
+            {
+              "tanggal": "2026-12-18",
+              "hari": "Jum'at",
+              "mapel": "Keamanan Sistem Linux"
+            }
+          ]
+        },
+        {
+          "week": 17,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-12-21",
+              "hari": "Senin",
+              "mapel": "Komputasi Awan"
+            },
+            {
+              "tanggal": "2026-12-22",
+              "hari": "Selasa",
+              "mapel": "Version Control System (VCS)"
+            },
+            {
+              "tanggal": "2026-12-23",
+              "hari": "Rabu",
+              "mapel": "Komputasi Awan"
+            },
+            {
+              "tanggal": "2026-12-24",
+              "hari": "Kamis",
+              "mapel": "Version Control System (VCS)"
+            },
+            {
+              "tanggal": "2026-12-25",
+              "hari": "Jum'at",
+              "mapel": "Natal 2026"
+            }
+          ]
+        },
+        {
+          "week": 18,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-12-28",
+              "hari": "Senin",
+              "mapel": "Komputasi Awan"
+            },
+            {
+              "tanggal": "2026-12-29",
+              "hari": "Selasa",
+              "mapel": "Version Control System (VCS)"
+            },
+            {
+              "tanggal": "2026-12-30",
+              "hari": "Rabu",
+              "mapel": "Komputasi Awan"
+            },
+            {
+              "tanggal": "2026-12-31",
+              "hari": "Kamis",
+              "mapel": "Version Control System (VCS)"
+            },
+            {
+              "tanggal": "2027-01-01",
+              "hari": "Jum'at",
+              "mapel": "Tahun Baru 2027 Masehi"
+            }
+          ]
+        },
+        {
+          "week": 19,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-01-04",
+              "hari": "Senin",
+              "mapel": "Komputasi Awan"
+            },
+            {
+              "tanggal": "2027-01-05",
+              "hari": "Selasa",
+              "mapel": "Isra Mi'raj Nabi Muhammad SAW"
+            },
+            {
+              "tanggal": "2027-01-06",
+              "hari": "Rabu",
+              "mapel": "Komputasi Awan"
+            },
+            {
+              "tanggal": "2027-01-07",
+              "hari": "Kamis",
+              "mapel": "Version Control System (VCS)"
+            },
+            {
+              "tanggal": "2027-01-08",
+              "hari": "Jum'at",
+              "mapel": "Proyek TI"
+            }
+          ]
+        },
+        {
+          "week": 20,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-01-11",
+              "hari": "Senin",
+              "mapel": "Komputasi Awan"
+            },
+            {
+              "tanggal": "2027-01-12",
+              "hari": "Selasa",
+              "mapel": "CI/CD"
+            },
+            {
+              "tanggal": "2027-01-13",
+              "hari": "Rabu",
+              "mapel": "Komputasi Awan"
+            },
+            {
+              "tanggal": "2027-01-14",
+              "hari": "Kamis",
+              "mapel": "CI/CD"
+            },
+            {
+              "tanggal": "2027-01-15",
+              "hari": "Jum'at",
+              "mapel": "Proyek TI"
+            }
+          ]
+        },
+        {
+          "week": 21,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-01-18",
+              "hari": "Senin",
+              "mapel": "Komputasi Awan"
+            },
+            {
+              "tanggal": "2027-01-19",
+              "hari": "Selasa",
+              "mapel": "CI/CD"
+            },
+            {
+              "tanggal": "2027-01-20",
+              "hari": "Rabu",
+              "mapel": "Komputasi Awan"
+            },
+            {
+              "tanggal": "2027-01-21",
+              "hari": "Kamis",
+              "mapel": "CI/CD"
+            },
+            {
+              "tanggal": "2027-01-22",
+              "hari": "Jum'at",
+              "mapel": "Proyek TI"
+            }
+          ]
+        },
+        {
+          "week": 22,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-01-25",
+              "hari": "Senin",
+              "mapel": "Containerization"
+            },
+            {
+              "tanggal": "2027-01-26",
+              "hari": "Selasa",
+              "mapel": "CI/CD"
+            },
+            {
+              "tanggal": "2027-01-27",
+              "hari": "Rabu",
+              "mapel": "Containerization"
+            },
+            {
+              "tanggal": "2027-01-28",
+              "hari": "Kamis",
+              "mapel": "CI/CD"
+            },
+            {
+              "tanggal": "2027-01-29",
+              "hari": "Jum'at",
+              "mapel": "Proyek TI"
+            }
+          ]
+        },
+        {
+          "week": 23,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-02-01",
+              "hari": "Senin",
+              "mapel": "Containerization"
+            },
+            {
+              "tanggal": "2027-02-02",
+              "hari": "Selasa",
+              "mapel": "CI/CD"
+            },
+            {
+              "tanggal": "2027-02-03",
+              "hari": "Rabu",
+              "mapel": "Containerization"
+            },
+            {
+              "tanggal": "2027-02-04",
+              "hari": "Kamis",
+              "mapel": "Logging and Monitoring"
+            },
+            {
+              "tanggal": "2027-02-05",
+              "hari": "Jum'at",
+              "mapel": "Proyek TI"
+            }
+          ]
+        },
+        {
+          "week": 24,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-02-08",
+              "hari": "Senin",
+              "mapel": "Containerization"
+            },
+            {
+              "tanggal": "2027-02-09",
+              "hari": "Selasa",
+              "mapel": "Logging and Monitoring"
+            },
+            {
+              "tanggal": "2027-02-10",
+              "hari": "Rabu",
+              "mapel": "Containerization"
+            },
+            {
+              "tanggal": "2027-02-11",
+              "hari": "Kamis",
+              "mapel": "Logging and Monitoring"
+            },
+            {
+              "tanggal": "2027-02-12",
+              "hari": "Jum'at",
+              "mapel": "Proyek TI"
+            }
+          ]
+        },
+        {
+          "week": 25,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-02-15",
+              "hari": "Senin",
+              "mapel": "Containerization"
+            },
+            {
+              "tanggal": "2027-02-16",
+              "hari": "Selasa",
+              "mapel": "Logging and Monitoring"
+            },
+            {
+              "tanggal": "2027-02-17",
+              "hari": "Rabu",
+              "mapel": "Containerization"
+            },
+            {
+              "tanggal": "2027-02-18",
+              "hari": "Kamis",
+              "mapel": "Logging and Monitoring"
+            },
+            {
+              "tanggal": "2027-02-19",
+              "hari": "Jum'at",
+              "mapel": "Proyek TI"
+            }
+          ]
+        },
+        {
+          "week": 26,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-02-22",
+              "hari": "Senin",
+              "mapel": "Containerization"
+            },
+            {
+              "tanggal": "2027-02-23",
+              "hari": "Selasa",
+              "mapel": "Logging and Monitoring"
+            },
+            {
+              "tanggal": "2027-02-24",
+              "hari": "Rabu",
+              "mapel": "Containerization"
+            },
+            {
+              "tanggal": "2027-02-25",
+              "hari": "Kamis",
+              "mapel": "Logging and Monitoring"
+            },
+            {
+              "tanggal": "2027-02-26",
+              "hari": "Jum'at",
+              "mapel": "Proyek TI"
+            }
+          ]
+        },
+        {
+          "week": 27,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-03-01",
+              "hari": "Senin",
+              "mapel": "Mikrotik"
+            },
+            {
+              "tanggal": "2027-03-02",
+              "hari": "Selasa",
+              "mapel": "Logging and Monitoring"
+            },
+            {
+              "tanggal": "2027-03-03",
+              "hari": "Rabu",
+              "mapel": "Mikrotik"
+            },
+            {
+              "tanggal": "2027-03-04",
+              "hari": "Kamis",
+              "mapel": "Logging and Monitoring"
+            },
+            {
+              "tanggal": "2027-03-05",
+              "hari": "Jum'at",
+              "mapel": "Mikrotik"
+            }
+          ]
+        },
+        {
+          "week": 28,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-03-08",
+              "hari": "Senin",
+              "mapel": "Nyepi Tahun Baru Saka 1949"
+            },
+            {
+              "tanggal": "2027-03-09",
+              "hari": "Selasa",
+              "mapel": "Libur Idul Fitri"
+            },
+            {
+              "tanggal": "2027-03-10",
+              "hari": "Rabu",
+              "mapel": "Idul Fitri 1447 H"
+            },
+            {
+              "tanggal": "2027-03-11",
+              "hari": "Kamis",
+              "mapel": "Idul Fitri 1447 H"
+            },
+            {
+              "tanggal": "2027-03-12",
+              "hari": "Jum'at",
+              "mapel": "Libur Idul Fitri"
+            }
+          ]
+        },
+        {
+          "week": 29,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-03-15",
+              "hari": "Senin",
+              "mapel": "Libur Idul Fitri"
+            },
+            {
+              "tanggal": "2027-03-16",
+              "hari": "Selasa",
+              "mapel": "Libur Idul Fitri"
+            },
+            {
+              "tanggal": "2027-03-17",
+              "hari": "Rabu",
+              "mapel": "Libur Idul Fitri"
+            },
+            {
+              "tanggal": "2027-03-18",
+              "hari": "Kamis",
+              "mapel": "Libur Idul Fitri"
+            },
+            {
+              "tanggal": "2027-03-19",
+              "hari": "Jum'at",
+              "mapel": "Idul Fitri 1447 H"
+            }
+          ]
+        },
+        {
+          "week": 30,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-03-22",
+              "hari": "Senin",
+              "mapel": "Mikrotik"
+            },
+            {
+              "tanggal": "2027-03-23",
+              "hari": "Selasa",
+              "mapel": "Logging and Monitoring"
+            },
+            {
+              "tanggal": "2027-03-24",
+              "hari": "Rabu",
+              "mapel": "Mikrotik"
+            },
+            {
+              "tanggal": "2027-03-25",
+              "hari": "Kamis",
+              "mapel": "Logging and Monitoring"
+            },
+            {
+              "tanggal": "2027-03-26",
+              "hari": "Jum'at",
+              "mapel": "Proyek TI"
+            }
+          ]
+        },
+        {
+          "week": 31,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-03-29",
+              "hari": "Senin",
+              "mapel": "Mikrotik"
+            },
+            {
+              "tanggal": "2027-03-30",
+              "hari": "Selasa",
+              "mapel": "Logging and Monitoring"
+            },
+            {
+              "tanggal": "2027-03-31",
+              "hari": "Rabu",
+              "mapel": "Mikrotik"
+            },
+            {
+              "tanggal": "2027-04-01",
+              "hari": "Kamis",
+              "mapel": "Logging and Monitoring"
+            },
+            {
+              "tanggal": "2027-04-02",
+              "hari": "Jum'at",
+              "mapel": "Mikrotik"
+            }
+          ]
+        },
+        {
+          "week": 32,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-04-05",
+              "hari": "Senin",
+              "mapel": "Mikrotik"
+            },
+            {
+              "tanggal": "2027-04-06",
+              "hari": "Selasa",
+              "mapel": "Logging and Monitoring"
+            },
+            {
+              "tanggal": "2027-04-07",
+              "hari": "Rabu",
+              "mapel": "Mikrotik"
+            },
+            {
+              "tanggal": "2027-04-08",
+              "hari": "Kamis",
+              "mapel": "Logging and Monitoring"
+            },
+            {
+              "tanggal": "2027-04-09",
+              "hari": "Jum'at",
+              "mapel": "Proyek TI"
+            }
+          ]
+        },
+        {
+          "week": 33,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-04-12",
+              "hari": "Senin",
+              "mapel": "Mikrotik"
+            },
+            {
+              "tanggal": "2027-04-13",
+              "hari": "Selasa",
+              "mapel": "Mikrotik"
+            },
+            {
+              "tanggal": "2027-04-14",
+              "hari": "Rabu",
+              "mapel": "Mikrotik"
+            },
+            {
+              "tanggal": "2027-04-15",
+              "hari": "Kamis",
+              "mapel": "Mikrotik"
+            },
+            {
+              "tanggal": "2027-04-16",
+              "hari": "Jum'at",
+              "mapel": "Mikrotik"
+            }
+          ]
+        },
+        {
+          "week": 34,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-04-19",
+              "hari": "Senin",
+              "mapel": "Mikrotik"
+            },
+            {
+              "tanggal": "2027-04-20",
+              "hari": "Selasa",
+              "mapel": "Mikrotik"
+            },
+            {
+              "tanggal": "2027-04-21",
+              "hari": "Rabu",
+              "mapel": "Mikrotik"
+            },
+            {
+              "tanggal": "2027-04-22",
+              "hari": "Kamis",
+              "mapel": "Mikrotik"
+            },
+            {
+              "tanggal": "2027-04-23",
+              "hari": "Jum'at",
+              "mapel": "Mikrotik"
+            }
+          ]
+        },
+        {
+          "week": 35,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-04-26",
+              "hari": "Senin",
+              "mapel": "Uji Kompetensi BNSP 2027"
+            },
+            {
+              "tanggal": "2027-04-27",
+              "hari": "Selasa",
+              "mapel": "Presentasi Proyek TI"
+            },
+            {
+              "tanggal": "2027-04-28",
+              "hari": "Rabu",
+              "mapel": "Presentasi Proyek TI"
+            },
+            {
+              "tanggal": "2027-04-29",
+              "hari": "Kamis",
+              "mapel": "Presentasi Proyek TI"
+            },
+            {
+              "tanggal": "2027-04-30",
+              "hari": "Jum'at",
+              "mapel": "-"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "jurusan": "Pengembangan Perangkat Lunak",
+      "peminatan": "Pemrograman Mobile",
+      "jadwal_mingguan": [
+        {
+          "week": 1,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-08-31",
+              "hari": "Senin",
+              "mapel": "Algoritma Pemrograman"
+            },
+            {
+              "tanggal": "2026-09-01",
+              "hari": "Selasa",
+              "mapel": "Algoritma Pemrograman"
+            },
+            {
+              "tanggal": "2026-09-02",
+              "hari": "Rabu",
+              "mapel": "Algoritma Pemrograman"
+            },
+            {
+              "tanggal": "2026-09-03",
+              "hari": "Kamis",
+              "mapel": "Algoritma Pemrograman"
+            },
+            {
+              "tanggal": "2026-09-04",
+              "hari": "Jum'at",
+              "mapel": "Algoritma Pemrograman"
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-09-07",
+              "hari": "Senin",
+              "mapel": "Algoritma Pemrograman"
+            },
+            {
+              "tanggal": "2026-09-08",
+              "hari": "Selasa",
+              "mapel": "Algoritma Pemrograman"
+            },
+            {
+              "tanggal": "2026-09-09",
+              "hari": "Rabu",
+              "mapel": "Algoritma Pemrograman"
+            },
+            {
+              "tanggal": "2026-09-10",
+              "hari": "Kamis",
+              "mapel": "Algoritma Pemrograman"
+            },
+            {
+              "tanggal": "2026-09-11",
+              "hari": "Jum'at",
+              "mapel": "Algoritma Pemrograman"
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-09-14",
+              "hari": "Senin",
+              "mapel": "Algoritma Pemrograman"
+            },
+            {
+              "tanggal": "2026-09-15",
+              "hari": "Selasa",
+              "mapel": "Algoritma Pemrograman"
+            },
+            {
+              "tanggal": "2026-09-16",
+              "hari": "Rabu",
+              "mapel": "Algoritma Pemrograman"
+            },
+            {
+              "tanggal": "2026-09-17",
+              "hari": "Kamis",
+              "mapel": "Algoritma Pemrograman"
+            },
+            {
+              "tanggal": "2026-09-18",
+              "hari": "Jum'at",
+              "mapel": "Algoritma Pemrograman"
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-09-21",
+              "hari": "Senin",
+              "mapel": "Algoritma Pemrograman"
+            },
+            {
+              "tanggal": "2026-09-22",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Dart Tingkat Lanjut"
+            },
+            {
+              "tanggal": "2026-09-23",
+              "hari": "Rabu",
+              "mapel": "Pemrograman Dart Tingkat Lanjut"
+            },
+            {
+              "tanggal": "2026-09-24",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Dart Tingkat Lanjut"
+            },
+            {
+              "tanggal": "2026-09-25",
+              "hari": "Jum'at",
+              "mapel": "Pemrograman Dart Tingkat Lanjut"
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-09-28",
+              "hari": "Senin",
+              "mapel": "Pemrograman Dart Tingkat Lanjut"
+            },
+            {
+              "tanggal": "2026-09-29",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Dart Tingkat Lanjut"
+            },
+            {
+              "tanggal": "2026-09-30",
+              "hari": "Rabu",
+              "mapel": "Pemrograman Dart Tingkat Lanjut"
+            },
+            {
+              "tanggal": "2026-10-01",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Dart Tingkat Lanjut"
+            },
+            {
+              "tanggal": "2026-10-02",
+              "hari": "Jum'at",
+              "mapel": "Pemrograman Dart Tingkat Lanjut"
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-10-05",
+              "hari": "Senin",
+              "mapel": "Pemrograman Dart Tingkat Lanjut"
+            },
+            {
+              "tanggal": "2026-10-06",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Dart Tingkat Lanjut"
+            },
+            {
+              "tanggal": "2026-10-07",
+              "hari": "Rabu",
+              "mapel": "Pemrograman Dart Tingkat Lanjut"
+            },
+            {
+              "tanggal": "2026-10-08",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Dart Tingkat Lanjut"
+            },
+            {
+              "tanggal": "2026-10-09",
+              "hari": "Jum'at",
+              "mapel": "Pemrograman Dart Tingkat Lanjut"
+            }
+          ]
+        },
+        {
+          "week": 7,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-10-12",
+              "hari": "Senin",
+              "mapel": "Pemrograman Dart Tingkat Lanjut"
+            },
+            {
+              "tanggal": "2026-10-13",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Dart Tingkat Lanjut"
+            },
+            {
+              "tanggal": "2026-10-14",
+              "hari": "Rabu",
+              "mapel": "Pengelolaan Database"
+            },
+            {
+              "tanggal": "2026-10-15",
+              "hari": "Kamis",
+              "mapel": "Antarmuka Aplikasi"
+            },
+            {
+              "tanggal": "2026-10-16",
+              "hari": "Jum'at",
+              "mapel": "Pengelolaan Database"
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-10-19",
+              "hari": "Senin",
+              "mapel": "Antarmuka Aplikasi"
+            },
+            {
+              "tanggal": "2026-10-20",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Mobile Dasar"
+            },
+            {
+              "tanggal": "2026-10-21",
+              "hari": "Rabu",
+              "mapel": "Pengelolaan Database"
+            },
+            {
+              "tanggal": "2026-10-22",
+              "hari": "Kamis",
+              "mapel": "Antarmuka Aplikasi"
+            },
+            {
+              "tanggal": "2026-10-23",
+              "hari": "Jum'at",
+              "mapel": "Pengelolaan Database"
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-10-26",
+              "hari": "Senin",
+              "mapel": "Antarmuka Aplikasi"
+            },
+            {
+              "tanggal": "2026-10-27",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Mobile Dasar"
+            },
+            {
+              "tanggal": "2026-10-28",
+              "hari": "Rabu",
+              "mapel": "Pengelolaan Database"
+            },
+            {
+              "tanggal": "2026-10-29",
+              "hari": "Kamis",
+              "mapel": "Antarmuka Aplikasi"
+            },
+            {
+              "tanggal": "2026-10-30",
+              "hari": "Jum'at",
+              "mapel": "Pengelolaan Database"
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-11-02",
+              "hari": "Senin",
+              "mapel": "Antarmuka Aplikasi"
+            },
+            {
+              "tanggal": "2026-11-03",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Mobile Dasar"
+            },
+            {
+              "tanggal": "2026-11-04",
+              "hari": "Rabu",
+              "mapel": "Pengelolaan Database"
+            },
+            {
+              "tanggal": "2026-11-05",
+              "hari": "Kamis",
+              "mapel": "Antarmuka Aplikasi"
+            },
+            {
+              "tanggal": "2026-11-06",
+              "hari": "Jum'at",
+              "mapel": "Pengelolaan Database"
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-11-09",
+              "hari": "Senin",
+              "mapel": "Antarmuka Aplikasi"
+            },
+            {
+              "tanggal": "2026-11-10",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Mobile Dasar"
+            },
+            {
+              "tanggal": "2026-11-11",
+              "hari": "Rabu",
+              "mapel": "Pengelolaan Database"
+            },
+            {
+              "tanggal": "2026-11-12",
+              "hari": "Kamis",
+              "mapel": "Antarmuka Aplikasi"
+            },
+            {
+              "tanggal": "2026-11-13",
+              "hari": "Jum'at",
+              "mapel": "Pengelolaan Database"
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-11-16",
+              "hari": "Senin",
+              "mapel": "Antarmuka Aplikasi"
+            },
+            {
+              "tanggal": "2026-11-17",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Mobile Dasar"
+            },
+            {
+              "tanggal": "2026-11-18",
+              "hari": "Rabu",
+              "mapel": "Pengelolaan Database"
+            },
+            {
+              "tanggal": "2026-11-19",
+              "hari": "Kamis",
+              "mapel": "Antarmuka Aplikasi"
+            },
+            {
+              "tanggal": "2026-11-20",
+              "hari": "Jum'at",
+              "mapel": "Pengelolaan Database"
+            }
+          ]
+        },
+        {
+          "week": 13,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-11-23",
+              "hari": "Senin",
+              "mapel": "Antarmuka Aplikasi"
+            },
+            {
+              "tanggal": "2026-11-24",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Mobile Dasar"
+            },
+            {
+              "tanggal": "2026-11-25",
+              "hari": "Rabu",
+              "mapel": "Pengelolaan Database"
+            },
+            {
+              "tanggal": "2026-11-26",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Mobile Dasar"
+            },
+            {
+              "tanggal": "2026-11-27",
+              "hari": "Jum'at",
+              "mapel": "Pengelolaan Database"
+            }
+          ]
+        },
+        {
+          "week": 14,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-11-30",
+              "hari": "Senin",
+              "mapel": "Pemrograman Mobile Dasar"
+            },
+            {
+              "tanggal": "2026-12-01",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Mobile Dasar"
+            },
+            {
+              "tanggal": "2026-12-02",
+              "hari": "Rabu",
+              "mapel": "Pengelolaan Database"
+            },
+            {
+              "tanggal": "2026-12-03",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Mobile Dasar"
+            },
+            {
+              "tanggal": "2026-12-04",
+              "hari": "Jum'at",
+              "mapel": "Pengelolaan Database"
+            }
+          ]
+        },
+        {
+          "week": 15,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-12-07",
+              "hari": "Senin",
+              "mapel": "Pemrograman Mobile Dasar"
+            },
+            {
+              "tanggal": "2026-12-08",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Mobile Dasar"
+            },
+            {
+              "tanggal": "2026-12-09",
+              "hari": "Rabu",
+              "mapel": "Pemrograman Mobile Dasar"
+            },
+            {
+              "tanggal": "2026-12-10",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Mobile Dasar"
+            },
+            {
+              "tanggal": "2026-12-11",
+              "hari": "Jum'at",
+              "mapel": "Pemrograman Mobile Dasar"
+            }
+          ]
+        },
+        {
+          "week": 16,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-12-14",
+              "hari": "Senin",
+              "mapel": "Pemrograman Mobile Dasar"
+            },
+            {
+              "tanggal": "2026-12-15",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Mobile Intermediate"
+            },
+            {
+              "tanggal": "2026-12-16",
+              "hari": "Rabu",
+              "mapel": "Pemrograman Mobile Intermediate"
+            },
+            {
+              "tanggal": "2026-12-17",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Mobile Intermediate"
+            },
+            {
+              "tanggal": "2026-12-18",
+              "hari": "Jum'at",
+              "mapel": "Pemrograman Mobile Intermediate"
+            }
+          ]
+        },
+        {
+          "week": 17,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-12-21",
+              "hari": "Senin",
+              "mapel": "Pemrograman Mobile Intermediate"
+            },
+            {
+              "tanggal": "2026-12-22",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Mobile Intermediate"
+            },
+            {
+              "tanggal": "2026-12-23",
+              "hari": "Rabu",
+              "mapel": "Pemrograman Mobile Intermediate"
+            },
+            {
+              "tanggal": "2026-12-24",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Mobile Intermediate"
+            },
+            {
+              "tanggal": "2026-12-25",
+              "hari": "Jum'at",
+              "mapel": "Natal 2026"
+            }
+          ]
+        },
+        {
+          "week": 18,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-12-28",
+              "hari": "Senin",
+              "mapel": "Pemrograman Mobile Intermediate"
+            },
+            {
+              "tanggal": "2026-12-29",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Mobile Intermediate"
+            },
+            {
+              "tanggal": "2026-12-30",
+              "hari": "Rabu",
+              "mapel": "Pemrograman Mobile Intermediate"
+            },
+            {
+              "tanggal": "2026-12-31",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Mobile Intermediate"
+            },
+            {
+              "tanggal": "2027-01-01",
+              "hari": "Jum'at",
+              "mapel": "Tahun Baru 2027 Masehi"
+            }
+          ]
+        },
+        {
+          "week": 19,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-01-04",
+              "hari": "Senin",
+              "mapel": "Pemrograman Mobile Intermediate"
+            },
+            {
+              "tanggal": "2027-01-05",
+              "hari": "Selasa",
+              "mapel": "Isra Mi'raj Nabi Muhammad SAW"
+            },
+            {
+              "tanggal": "2027-01-06",
+              "hari": "Rabu",
+              "mapel": "Pemrograman Mobile Intermediate"
+            },
+            {
+              "tanggal": "2027-01-07",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Mobile Intermediate"
+            },
+            {
+              "tanggal": "2027-01-08",
+              "hari": "Jum'at",
+              "mapel": "Proyek TI"
+            }
+          ]
+        },
+        {
+          "week": 20,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-01-11",
+              "hari": "Senin",
+              "mapel": "Pemrograman Mobile Intermediate"
+            },
+            {
+              "tanggal": "2027-01-12",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Mobile Intermediate"
+            },
+            {
+              "tanggal": "2027-01-13",
+              "hari": "Rabu",
+              "mapel": "Version Control System"
+            },
+            {
+              "tanggal": "2027-01-14",
+              "hari": "Kamis",
+              "mapel": "Manajemen Proyek"
+            },
+            {
+              "tanggal": "2027-01-15",
+              "hari": "Jum'at",
+              "mapel": "Proyek TI"
+            }
+          ]
+        },
+        {
+          "week": 21,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-01-18",
+              "hari": "Senin",
+              "mapel": "Pemrograman Mobile Intermediate"
+            },
+            {
+              "tanggal": "2027-01-19",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Mobile Intermediate"
+            },
+            {
+              "tanggal": "2027-01-20",
+              "hari": "Rabu",
+              "mapel": "Version Control System"
+            },
+            {
+              "tanggal": "2027-01-21",
+              "hari": "Kamis",
+              "mapel": "Manajemen Proyek"
+            },
+            {
+              "tanggal": "2027-01-22",
+              "hari": "Jum'at",
+              "mapel": "Proyek TI"
+            }
+          ]
+        },
+        {
+          "week": 22,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-01-25",
+              "hari": "Senin",
+              "mapel": "Pemrograman Mobile Intermediate"
+            },
+            {
+              "tanggal": "2027-01-26",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Mobile Intermediate"
+            },
+            {
+              "tanggal": "2027-01-27",
+              "hari": "Rabu",
+              "mapel": "Version Control System"
+            },
+            {
+              "tanggal": "2027-01-28",
+              "hari": "Kamis",
+              "mapel": "Manajemen Proyek"
+            },
+            {
+              "tanggal": "2027-01-29",
+              "hari": "Jum'at",
+              "mapel": "Proyek TI"
+            }
+          ]
+        },
+        {
+          "week": 23,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-02-01",
+              "hari": "Senin",
+              "mapel": "Pemrograman Mobile Intermediate"
+            },
+            {
+              "tanggal": "2027-02-02",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Mobile Intermediate"
+            },
+            {
+              "tanggal": "2027-02-03",
+              "hari": "Rabu",
+              "mapel": "Version Control System"
+            },
+            {
+              "tanggal": "2027-02-04",
+              "hari": "Kamis",
+              "mapel": "Manajemen Proyek"
+            },
+            {
+              "tanggal": "2027-02-05",
+              "hari": "Jum'at",
+              "mapel": "Proyek TI"
+            }
+          ]
+        },
+        {
+          "week": 24,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-02-08",
+              "hari": "Senin",
+              "mapel": "Pemrograman Mobile Intermediate"
+            },
+            {
+              "tanggal": "2027-02-09",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Mobile Intermediate"
+            },
+            {
+              "tanggal": "2027-02-10",
+              "hari": "Rabu",
+              "mapel": "Version Control System"
+            },
+            {
+              "tanggal": "2027-02-11",
+              "hari": "Kamis",
+              "mapel": "Manajemen Proyek"
+            },
+            {
+              "tanggal": "2027-02-12",
+              "hari": "Jum'at",
+              "mapel": "Proyek TI"
+            }
+          ]
+        },
+        {
+          "week": 25,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-02-15",
+              "hari": "Senin",
+              "mapel": "Pemrograman Mobile Intermediate"
+            },
+            {
+              "tanggal": "2027-02-16",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Mobile Intermediate"
+            },
+            {
+              "tanggal": "2027-02-17",
+              "hari": "Rabu",
+              "mapel": "Version Control System"
+            },
+            {
+              "tanggal": "2027-02-18",
+              "hari": "Kamis",
+              "mapel": "Version Control System"
+            },
+            {
+              "tanggal": "2027-02-19",
+              "hari": "Jum'at",
+              "mapel": "Pemrograman Mobile Intermediate"
+            }
+          ]
+        },
+        {
+          "week": 26,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-02-22",
+              "hari": "Senin",
+              "mapel": "Pemrograman Mobile Intermediate"
+            },
+            {
+              "tanggal": "2027-02-23",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Mobile Intermediate"
+            },
+            {
+              "tanggal": "2027-02-24",
+              "hari": "Rabu",
+              "mapel": "Pemrograman Mobile Advanced"
+            },
+            {
+              "tanggal": "2027-02-25",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Mobile Advanced"
+            },
+            {
+              "tanggal": "2027-02-26",
+              "hari": "Jum'at",
+              "mapel": "Pemrograman Mobile Advanced"
+            }
+          ]
+        },
+        {
+          "week": 27,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-03-01",
+              "hari": "Senin",
+              "mapel": "Pemrograman Mobile Advanced"
+            },
+            {
+              "tanggal": "2027-03-02",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Mobile Advanced"
+            },
+            {
+              "tanggal": "2027-03-03",
+              "hari": "Rabu",
+              "mapel": "Pemrograman Mobile Advanced"
+            },
+            {
+              "tanggal": "2027-03-04",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Mobile Advanced"
+            },
+            {
+              "tanggal": "2027-03-05",
+              "hari": "Jum'at",
+              "mapel": "Proyek TI"
+            }
+          ]
+        },
+        {
+          "week": 28,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-03-08",
+              "hari": "Senin",
+              "mapel": "Nyepi Tahun Baru Saka 1949"
+            },
+            {
+              "tanggal": "2027-03-09",
+              "hari": "Selasa",
+              "mapel": "Libur Idul Fitri"
+            },
+            {
+              "tanggal": "2027-03-10",
+              "hari": "Rabu",
+              "mapel": "Idul Fitri 1447 H"
+            },
+            {
+              "tanggal": "2027-03-11",
+              "hari": "Kamis",
+              "mapel": "Idul Fitri 1447 H"
+            },
+            {
+              "tanggal": "2027-03-12",
+              "hari": "Jum'at",
+              "mapel": "Libur Idul Fitri"
+            }
+          ]
+        },
+        {
+          "week": 29,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-03-15",
+              "hari": "Senin",
+              "mapel": "Libur Idul Fitri"
+            },
+            {
+              "tanggal": "2027-03-16",
+              "hari": "Selasa",
+              "mapel": "Libur Idul Fitri"
+            },
+            {
+              "tanggal": "2027-03-17",
+              "hari": "Rabu",
+              "mapel": "Libur Idul Fitri"
+            },
+            {
+              "tanggal": "2027-03-18",
+              "hari": "Kamis",
+              "mapel": "Libur Idul Fitri"
+            },
+            {
+              "tanggal": "2027-03-19",
+              "hari": "Jum'at",
+              "mapel": "Idul Fitri 1447 H"
+            }
+          ]
+        },
+        {
+          "week": 30,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-03-22",
+              "hari": "Senin",
+              "mapel": "Pemrograman Mobile Advanced"
+            },
+            {
+              "tanggal": "2027-03-23",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Mobile Advanced"
+            },
+            {
+              "tanggal": "2027-03-24",
+              "hari": "Rabu",
+              "mapel": "Pemrograman Mobile Advanced"
+            },
+            {
+              "tanggal": "2027-03-25",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Mobile Advanced"
+            },
+            {
+              "tanggal": "2027-03-26",
+              "hari": "Jum'at",
+              "mapel": "Proyek TI"
+            }
+          ]
+        },
+        {
+          "week": 31,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-03-29",
+              "hari": "Senin",
+              "mapel": "Pemrograman Mobile Advanced"
+            },
+            {
+              "tanggal": "2027-03-30",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Mobile Advanced"
+            },
+            {
+              "tanggal": "2027-03-31",
+              "hari": "Rabu",
+              "mapel": "Pemrograman Mobile Advanced"
+            },
+            {
+              "tanggal": "2027-04-01",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Mobile Advanced"
+            },
+            {
+              "tanggal": "2027-04-02",
+              "hari": "Jum'at",
+              "mapel": "Pemrograman Mobile Advanced"
+            }
+          ]
+        },
+        {
+          "week": 32,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-04-05",
+              "hari": "Senin",
+              "mapel": "Pemrograman Mobile Advanced"
+            },
+            {
+              "tanggal": "2027-04-06",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Mobile Advanced"
+            },
+            {
+              "tanggal": "2027-04-07",
+              "hari": "Rabu",
+              "mapel": "Pemrograman Mobile Advanced"
+            },
+            {
+              "tanggal": "2027-04-08",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Mobile Advanced"
+            },
+            {
+              "tanggal": "2027-04-09",
+              "hari": "Jum'at",
+              "mapel": "Proyek TI"
+            }
+          ]
+        },
+        {
+          "week": 33,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-04-12",
+              "hari": "Senin",
+              "mapel": "Pemrograman Mobile Advanced"
+            },
+            {
+              "tanggal": "2027-04-13",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Mobile Advanced"
+            },
+            {
+              "tanggal": "2027-04-14",
+              "hari": "Rabu",
+              "mapel": "Pemrograman Mobile Advanced"
+            },
+            {
+              "tanggal": "2027-04-15",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Mobile Advanced"
+            },
+            {
+              "tanggal": "2027-04-16",
+              "hari": "Jum'at",
+              "mapel": "Pemrograman Mobile Advanced"
+            }
+          ]
+        },
+        {
+          "week": 34,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-04-19",
+              "hari": "Senin",
+              "mapel": "Pemrograman Mobile Advanced"
+            },
+            {
+              "tanggal": "2027-04-20",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Mobile Advanced"
+            },
+            {
+              "tanggal": "2027-04-21",
+              "hari": "Rabu",
+              "mapel": "Pemrograman Mobile Advanced"
+            },
+            {
+              "tanggal": "2027-04-22",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Mobile Advanced"
+            },
+            {
+              "tanggal": "2027-04-23",
+              "hari": "Jum'at",
+              "mapel": "Pemrograman Mobile Advanced"
+            }
+          ]
+        },
+        {
+          "week": 35,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-04-26",
+              "hari": "Senin",
+              "mapel": "Uji Kompetensi BNSP 2027"
+            },
+            {
+              "tanggal": "2027-04-27",
+              "hari": "Selasa",
+              "mapel": "Proyek TI"
+            },
+            {
+              "tanggal": "2027-04-28",
+              "hari": "Rabu",
+              "mapel": "Presentasi Proyek TI"
+            },
+            {
+              "tanggal": "2027-04-29",
+              "hari": "Kamis",
+              "mapel": "Presentasi Proyek TI"
+            },
+            {
+              "tanggal": "2027-04-30",
+              "hari": "Jum'at",
+              "mapel": "-"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "jurusan": "Pengembangan Perangkat Lunak",
+      "peminatan": "Pemrograman Web",
+      "jadwal_mingguan": [
+        {
+          "week": 1,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-08-31",
+              "hari": "Senin",
+              "mapel": "Algoritma Pemrograman"
+            },
+            {
+              "tanggal": "2026-09-01",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Web Dasar"
+            },
+            {
+              "tanggal": "2026-09-02",
+              "hari": "Rabu",
+              "mapel": "Algoritma Pemrograman"
+            },
+            {
+              "tanggal": "2026-09-03",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Web Dasar"
+            },
+            {
+              "tanggal": "2026-09-04",
+              "hari": "Jum'at",
+              "mapel": "Algoritma Pemrograman"
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-09-07",
+              "hari": "Senin",
+              "mapel": "Algoritma Pemrograman"
+            },
+            {
+              "tanggal": "2026-09-08",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Web Dasar"
+            },
+            {
+              "tanggal": "2026-09-09",
+              "hari": "Rabu",
+              "mapel": "Algoritma Pemrograman"
+            },
+            {
+              "tanggal": "2026-09-10",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Web Dasar"
+            },
+            {
+              "tanggal": "2026-09-11",
+              "hari": "Jum'at",
+              "mapel": "Algoritma Pemrograman"
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-09-14",
+              "hari": "Senin",
+              "mapel": "Algoritma Pemrograman"
+            },
+            {
+              "tanggal": "2026-09-15",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Web Dasar"
+            },
+            {
+              "tanggal": "2026-09-16",
+              "hari": "Rabu",
+              "mapel": "Algoritma Pemrograman"
+            },
+            {
+              "tanggal": "2026-09-17",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Web Dasar"
+            },
+            {
+              "tanggal": "2026-09-18",
+              "hari": "Jum'at",
+              "mapel": "Algoritma Pemrograman"
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-09-21",
+              "hari": "Senin",
+              "mapel": "Algoritma Pemrograman"
+            },
+            {
+              "tanggal": "2026-09-22",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Web Dasar"
+            },
+            {
+              "tanggal": "2026-09-23",
+              "hari": "Rabu",
+              "mapel": "Algoritma Pemrograman"
+            },
+            {
+              "tanggal": "2026-09-24",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Web Dasar"
+            },
+            {
+              "tanggal": "2026-09-25",
+              "hari": "Jum'at",
+              "mapel": "Algoritma Pemrograman"
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-09-28",
+              "hari": "Senin",
+              "mapel": "Algoritma Pemrograman"
+            },
+            {
+              "tanggal": "2026-09-29",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Web Dasar"
+            },
+            {
+              "tanggal": "2026-09-30",
+              "hari": "Rabu",
+              "mapel": "Algoritma Pemrograman"
+            },
+            {
+              "tanggal": "2026-10-01",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Web Dasar"
+            },
+            {
+              "tanggal": "2026-10-02",
+              "hari": "Jum'at",
+              "mapel": "Pemrograman Web Dasar"
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-10-05",
+              "hari": "Senin",
+              "mapel": "Pemrograman Web Dasar"
+            },
+            {
+              "tanggal": "2026-10-06",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Web Dasar"
+            },
+            {
+              "tanggal": "2026-10-07",
+              "hari": "Rabu",
+              "mapel": "Pemrograman Web Dasar"
+            },
+            {
+              "tanggal": "2026-10-08",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Web Dasar"
+            },
+            {
+              "tanggal": "2026-10-09",
+              "hari": "Jum'at",
+              "mapel": "Pemrograman Web Dasar"
+            }
+          ]
+        },
+        {
+          "week": 7,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-10-12",
+              "hari": "Senin",
+              "mapel": "Pemrograman Web Dasar"
+            },
+            {
+              "tanggal": "2026-10-13",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Web Dasar"
+            },
+            {
+              "tanggal": "2026-10-14",
+              "hari": "Rabu",
+              "mapel": "Pemrograman Web Lanjut"
+            },
+            {
+              "tanggal": "2026-10-15",
+              "hari": "Kamis",
+              "mapel": "Pengelolaan Database"
+            },
+            {
+              "tanggal": "2026-10-16",
+              "hari": "Jum'at",
+              "mapel": "Pemrograman Web Lanjut"
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-10-19",
+              "hari": "Senin",
+              "mapel": "Pengelolaan Database"
+            },
+            {
+              "tanggal": "2026-10-20",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Web Lanjut"
+            },
+            {
+              "tanggal": "2026-10-21",
+              "hari": "Rabu",
+              "mapel": "Pemrograman Web Lanjut"
+            },
+            {
+              "tanggal": "2026-10-22",
+              "hari": "Kamis",
+              "mapel": "Pengelolaan Database"
+            },
+            {
+              "tanggal": "2026-10-23",
+              "hari": "Jum'at",
+              "mapel": "Pemrograman Web Lanjut"
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-10-26",
+              "hari": "Senin",
+              "mapel": "Pengelolaan Database"
+            },
+            {
+              "tanggal": "2026-10-27",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Web Lanjut"
+            },
+            {
+              "tanggal": "2026-10-28",
+              "hari": "Rabu",
+              "mapel": "Pemrograman Web Lanjut"
+            },
+            {
+              "tanggal": "2026-10-29",
+              "hari": "Kamis",
+              "mapel": "Pengelolaan Database"
+            },
+            {
+              "tanggal": "2026-10-30",
+              "hari": "Jum'at",
+              "mapel": "Pemrograman Web Lanjut"
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-11-02",
+              "hari": "Senin",
+              "mapel": "Pengelolaan Database"
+            },
+            {
+              "tanggal": "2026-11-03",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Web Lanjut"
+            },
+            {
+              "tanggal": "2026-11-04",
+              "hari": "Rabu",
+              "mapel": "Pemrograman Web Lanjut"
+            },
+            {
+              "tanggal": "2026-11-05",
+              "hari": "Kamis",
+              "mapel": "Pengelolaan Database"
+            },
+            {
+              "tanggal": "2026-11-06",
+              "hari": "Jum'at",
+              "mapel": "Pemrograman Web Lanjut"
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-11-09",
+              "hari": "Senin",
+              "mapel": "Pengelolaan Database"
+            },
+            {
+              "tanggal": "2026-11-10",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Web Lanjut"
+            },
+            {
+              "tanggal": "2026-11-11",
+              "hari": "Rabu",
+              "mapel": "Pemrograman Web Lanjut"
+            },
+            {
+              "tanggal": "2026-11-12",
+              "hari": "Kamis",
+              "mapel": "Pengelolaan Database"
+            },
+            {
+              "tanggal": "2026-11-13",
+              "hari": "Jum'at",
+              "mapel": "Pemrograman Web Lanjut"
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-11-16",
+              "hari": "Senin",
+              "mapel": "Pengelolaan Database"
+            },
+            {
+              "tanggal": "2026-11-17",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Web Lanjut"
+            },
+            {
+              "tanggal": "2026-11-18",
+              "hari": "Rabu",
+              "mapel": "Pemrograman Web Lanjut"
+            },
+            {
+              "tanggal": "2026-11-19",
+              "hari": "Kamis",
+              "mapel": "Pengelolaan Database"
+            },
+            {
+              "tanggal": "2026-11-20",
+              "hari": "Jum'at",
+              "mapel": "Pemrograman Web Lanjut"
+            }
+          ]
+        },
+        {
+          "week": 13,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-11-23",
+              "hari": "Senin",
+              "mapel": "Pengelolaan Database"
+            },
+            {
+              "tanggal": "2026-11-24",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Web Lanjut"
+            },
+            {
+              "tanggal": "2026-11-25",
+              "hari": "Rabu",
+              "mapel": "Pemrograman Web Lanjut"
+            },
+            {
+              "tanggal": "2026-11-26",
+              "hari": "Kamis",
+              "mapel": "Pengelolaan Database"
+            },
+            {
+              "tanggal": "2026-11-27",
+              "hari": "Jum'at",
+              "mapel": "Version Control System (VCS)"
+            }
+          ]
+        },
+        {
+          "week": 14,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-11-30",
+              "hari": "Senin",
+              "mapel": "Pengelolaan Database"
+            },
+            {
+              "tanggal": "2026-12-01",
+              "hari": "Selasa",
+              "mapel": "Version Control System (VCS)"
+            },
+            {
+              "tanggal": "2026-12-02",
+              "hari": "Rabu",
+              "mapel": "Version Control System (VCS)"
+            },
+            {
+              "tanggal": "2026-12-03",
+              "hari": "Kamis",
+              "mapel": "Pengelolaan Database"
+            },
+            {
+              "tanggal": "2026-12-04",
+              "hari": "Jum'at",
+              "mapel": "Version Control System (VCS)"
+            }
+          ]
+        },
+        {
+          "week": 15,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-12-07",
+              "hari": "Senin",
+              "mapel": "Pengelolaan Database"
+            },
+            {
+              "tanggal": "2026-12-08",
+              "hari": "Selasa",
+              "mapel": "Version Control System (VCS)"
+            },
+            {
+              "tanggal": "2026-12-09",
+              "hari": "Rabu",
+              "mapel": "Version Control System (VCS)"
+            },
+            {
+              "tanggal": "2026-12-10",
+              "hari": "Kamis",
+              "mapel": "Version Control System (VCS)"
+            },
+            {
+              "tanggal": "2026-12-11",
+              "hari": "Jum'at",
+              "mapel": "Pemrograman Backend"
+            }
+          ]
+        },
+        {
+          "week": 16,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-12-14",
+              "hari": "Senin",
+              "mapel": "Pemrograman Backend"
+            },
+            {
+              "tanggal": "2026-12-15",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Backend"
+            },
+            {
+              "tanggal": "2026-12-16",
+              "hari": "Rabu",
+              "mapel": "Pemrograman Backend"
+            },
+            {
+              "tanggal": "2026-12-17",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Backend"
+            },
+            {
+              "tanggal": "2026-12-18",
+              "hari": "Jum'at",
+              "mapel": "Pemrograman Backend"
+            }
+          ]
+        },
+        {
+          "week": 17,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-12-21",
+              "hari": "Senin",
+              "mapel": "Pemrograman Backend"
+            },
+            {
+              "tanggal": "2026-12-22",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Backend"
+            },
+            {
+              "tanggal": "2026-12-23",
+              "hari": "Rabu",
+              "mapel": "Pemrograman Backend"
+            },
+            {
+              "tanggal": "2026-12-24",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Backend"
+            },
+            {
+              "tanggal": "2026-12-25",
+              "hari": "Jum'at",
+              "mapel": "Natal 2026"
+            }
+          ]
+        },
+        {
+          "week": 18,
+          "jadwal_harian": [
+            {
+              "tanggal": "2026-12-28",
+              "hari": "Senin",
+              "mapel": "Pemrograman Backend"
+            },
+            {
+              "tanggal": "2026-12-29",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Backend"
+            },
+            {
+              "tanggal": "2026-12-30",
+              "hari": "Rabu",
+              "mapel": "Pemrograman Backend"
+            },
+            {
+              "tanggal": "2026-12-31",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Backend"
+            },
+            {
+              "tanggal": "2027-01-01",
+              "hari": "Jum'at",
+              "mapel": "Tahun Baru 2027 Masehi"
+            }
+          ]
+        },
+        {
+          "week": 19,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-01-04",
+              "hari": "Senin",
+              "mapel": "Antarmuka Aplikasi"
+            },
+            {
+              "tanggal": "2027-01-05",
+              "hari": "Selasa",
+              "mapel": "Isra Mi'raj Nabi Muhammad SAW"
+            },
+            {
+              "tanggal": "2027-01-06",
+              "hari": "Rabu",
+              "mapel": "Pemrograman Backend"
+            },
+            {
+              "tanggal": "2027-01-07",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Backend"
+            },
+            {
+              "tanggal": "2027-01-08",
+              "hari": "Jum'at",
+              "mapel": "Proyek TI"
+            }
+          ]
+        },
+        {
+          "week": 20,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-01-11",
+              "hari": "Senin",
+              "mapel": "Antarmuka Aplikasi"
+            },
+            {
+              "tanggal": "2027-01-12",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Backend"
+            },
+            {
+              "tanggal": "2027-01-13",
+              "hari": "Rabu",
+              "mapel": "Manajemen Proyek"
+            },
+            {
+              "tanggal": "2027-01-14",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Backend"
+            },
+            {
+              "tanggal": "2027-01-15",
+              "hari": "Jum'at",
+              "mapel": "Proyek TI"
+            }
+          ]
+        },
+        {
+          "week": 21,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-01-18",
+              "hari": "Senin",
+              "mapel": "Antarmuka Aplikasi"
+            },
+            {
+              "tanggal": "2027-01-19",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Backend"
+            },
+            {
+              "tanggal": "2027-01-20",
+              "hari": "Rabu",
+              "mapel": "Manajemen Proyek"
+            },
+            {
+              "tanggal": "2027-01-21",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Backend"
+            },
+            {
+              "tanggal": "2027-01-22",
+              "hari": "Jum'at",
+              "mapel": "Proyek TI"
+            }
+          ]
+        },
+        {
+          "week": 22,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-01-25",
+              "hari": "Senin",
+              "mapel": "Antarmuka Aplikasi"
+            },
+            {
+              "tanggal": "2027-01-26",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Backend"
+            },
+            {
+              "tanggal": "2027-01-27",
+              "hari": "Rabu",
+              "mapel": "Manajemen Proyek"
+            },
+            {
+              "tanggal": "2027-01-28",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Backend"
+            },
+            {
+              "tanggal": "2027-01-29",
+              "hari": "Jum'at",
+              "mapel": "Proyek TI"
+            }
+          ]
+        },
+        {
+          "week": 23,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-02-01",
+              "hari": "Senin",
+              "mapel": "Antarmuka Aplikasi"
+            },
+            {
+              "tanggal": "2027-02-02",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Backend"
+            },
+            {
+              "tanggal": "2027-02-03",
+              "hari": "Rabu",
+              "mapel": "Manajemen Proyek"
+            },
+            {
+              "tanggal": "2027-02-04",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Backend"
+            },
+            {
+              "tanggal": "2027-02-05",
+              "hari": "Jum'at",
+              "mapel": "Proyek TI"
+            }
+          ]
+        },
+        {
+          "week": 24,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-02-08",
+              "hari": "Senin",
+              "mapel": "Antarmuka Aplikasi"
+            },
+            {
+              "tanggal": "2027-02-09",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Backend"
+            },
+            {
+              "tanggal": "2027-02-10",
+              "hari": "Rabu",
+              "mapel": "Manajemen Proyek"
+            },
+            {
+              "tanggal": "2027-02-11",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Backend"
+            },
+            {
+              "tanggal": "2027-02-12",
+              "hari": "Jum'at",
+              "mapel": "Proyek TI"
+            }
+          ]
+        },
+        {
+          "week": 25,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-02-15",
+              "hari": "Senin",
+              "mapel": "Antarmuka Aplikasi"
+            },
+            {
+              "tanggal": "2027-02-16",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Backend"
+            },
+            {
+              "tanggal": "2027-02-17",
+              "hari": "Rabu",
+              "mapel": "Pemrograman Frontend"
+            },
+            {
+              "tanggal": "2027-02-18",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Frontend"
+            },
+            {
+              "tanggal": "2027-02-19",
+              "hari": "Jum'at",
+              "mapel": "Pemrograman Backend"
+            }
+          ]
+        },
+        {
+          "week": 26,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-02-22",
+              "hari": "Senin",
+              "mapel": "Antarmuka Aplikasi"
+            },
+            {
+              "tanggal": "2027-02-23",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Backend"
+            },
+            {
+              "tanggal": "2027-02-24",
+              "hari": "Rabu",
+              "mapel": "Pemrograman Backend"
+            },
+            {
+              "tanggal": "2027-02-25",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Backend"
+            },
+            {
+              "tanggal": "2027-02-26",
+              "hari": "Jum'at",
+              "mapel": "Pemrograman Frontend"
+            }
+          ]
+        },
+        {
+          "week": 27,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-03-01",
+              "hari": "Senin",
+              "mapel": "Antarmuka Aplikasi"
+            },
+            {
+              "tanggal": "2027-03-02",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Frontend"
+            },
+            {
+              "tanggal": "2027-03-03",
+              "hari": "Rabu",
+              "mapel": "Pemrograman Frontend"
+            },
+            {
+              "tanggal": "2027-03-04",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Frontend"
+            },
+            {
+              "tanggal": "2027-03-05",
+              "hari": "Jum'at",
+              "mapel": "Proyek TI"
+            }
+          ]
+        },
+        {
+          "week": 28,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-03-08",
+              "hari": "Senin",
+              "mapel": "Nyepi Tahun Baru Saka 1949"
+            },
+            {
+              "tanggal": "2027-03-09",
+              "hari": "Selasa",
+              "mapel": "Libur Idul Fitri"
+            },
+            {
+              "tanggal": "2027-03-10",
+              "hari": "Rabu",
+              "mapel": "Idul Fitri 1447 H"
+            },
+            {
+              "tanggal": "2027-03-11",
+              "hari": "Kamis",
+              "mapel": "Idul Fitri 1447 H"
+            },
+            {
+              "tanggal": "2027-03-12",
+              "hari": "Jum'at",
+              "mapel": "Libur Idul Fitri"
+            }
+          ]
+        },
+        {
+          "week": 29,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-03-15",
+              "hari": "Senin",
+              "mapel": "Libur Idul Fitri"
+            },
+            {
+              "tanggal": "2027-03-16",
+              "hari": "Selasa",
+              "mapel": "Libur Idul Fitri"
+            },
+            {
+              "tanggal": "2027-03-17",
+              "hari": "Rabu",
+              "mapel": "Libur Idul Fitri"
+            },
+            {
+              "tanggal": "2027-03-18",
+              "hari": "Kamis",
+              "mapel": "Libur Idul Fitri"
+            },
+            {
+              "tanggal": "2027-03-19",
+              "hari": "Jum'at",
+              "mapel": "Idul Fitri 1447 H"
+            }
+          ]
+        },
+        {
+          "week": 30,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-03-22",
+              "hari": "Senin",
+              "mapel": "Antarmuka Aplikasi"
+            },
+            {
+              "tanggal": "2027-03-23",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Frontend"
+            },
+            {
+              "tanggal": "2027-03-24",
+              "hari": "Rabu",
+              "mapel": "Pemrograman Frontend"
+            },
+            {
+              "tanggal": "2027-03-25",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Frontend"
+            },
+            {
+              "tanggal": "2027-03-26",
+              "hari": "Jum'at",
+              "mapel": "Proyek TI"
+            }
+          ]
+        },
+        {
+          "week": 31,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-03-29",
+              "hari": "Senin",
+              "mapel": "Antarmuka Aplikasi"
+            },
+            {
+              "tanggal": "2027-03-30",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Frontend"
+            },
+            {
+              "tanggal": "2027-03-31",
+              "hari": "Rabu",
+              "mapel": "Pemrograman Frontend"
+            },
+            {
+              "tanggal": "2027-04-01",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Frontend"
+            },
+            {
+              "tanggal": "2027-04-02",
+              "hari": "Jum'at",
+              "mapel": "Pemrograman Frontend"
+            }
+          ]
+        },
+        {
+          "week": 32,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-04-05",
+              "hari": "Senin",
+              "mapel": "Antarmuka Aplikasi"
+            },
+            {
+              "tanggal": "2027-04-06",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Frontend"
+            },
+            {
+              "tanggal": "2027-04-07",
+              "hari": "Rabu",
+              "mapel": "Pemrograman Frontend"
+            },
+            {
+              "tanggal": "2027-04-08",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Frontend"
+            },
+            {
+              "tanggal": "2027-04-09",
+              "hari": "Jum'at",
+              "mapel": "Proyek TI"
+            }
+          ]
+        },
+        {
+          "week": 33,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-04-12",
+              "hari": "Senin",
+              "mapel": "Pemrograman Frontend"
+            },
+            {
+              "tanggal": "2027-04-13",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Frontend"
+            },
+            {
+              "tanggal": "2027-04-14",
+              "hari": "Rabu",
+              "mapel": "Pemrograman Frontend"
+            },
+            {
+              "tanggal": "2027-04-15",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Frontend"
+            },
+            {
+              "tanggal": "2027-04-16",
+              "hari": "Jum'at",
+              "mapel": "Pemrograman Frontend"
+            }
+          ]
+        },
+        {
+          "week": 34,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-04-19",
+              "hari": "Senin",
+              "mapel": "Pemrograman Frontend"
+            },
+            {
+              "tanggal": "2027-04-20",
+              "hari": "Selasa",
+              "mapel": "Pemrograman Frontend"
+            },
+            {
+              "tanggal": "2027-04-21",
+              "hari": "Rabu",
+              "mapel": "Pemrograman Frontend"
+            },
+            {
+              "tanggal": "2027-04-22",
+              "hari": "Kamis",
+              "mapel": "Pemrograman Frontend"
+            },
+            {
+              "tanggal": "2027-04-23",
+              "hari": "Jum'at",
+              "mapel": "Pemrograman Frontend"
+            }
+          ]
+        },
+        {
+          "week": 35,
+          "jadwal_harian": [
+            {
+              "tanggal": "2027-04-26",
+              "hari": "Senin",
+              "mapel": "Uji Kompetensi BNSP 2027"
+            },
+            {
+              "tanggal": "2027-04-27",
+              "hari": "Selasa",
+              "mapel": "Proyek TI"
+            },
+            {
+              "tanggal": "2027-04-28",
+              "hari": "Rabu",
+              "mapel": "Presentasi Proyek TI"
+            },
+            {
+              "tanggal": "2027-04-29",
+              "hari": "Kamis",
+              "mapel": "Presentasi Proyek TI"
+            },
+            {
+              "tanggal": "2027-04-30",
+              "hari": "Jum'at",
+              "mapel": "-"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
