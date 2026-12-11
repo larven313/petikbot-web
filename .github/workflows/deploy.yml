@@ -32,7 +32,7 @@ jobs:
         run: npm run build
 
   deploy:
-    name: Deploy to VPS (Port 5000)
+    name: Deploy to VPS (Port 5050)
     needs: ci
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -96,9 +96,16 @@ jobs:
             npm install
             npm run build
 
+            APP_PORT=\$(grep -E '^PORT=' .env 2>/dev/null | tail -n1 | cut -d= -f2- | tr -d '"' | tr -d "'" | tr -d '[:space:]' || true)
+            if [ -z "\$APP_PORT" ]; then
+              APP_PORT=\$(grep -E '^WEB_PORT=' .env 2>/dev/null | tail -n1 | cut -d= -f2- | tr -d '"' | tr -d "'" | tr -d '[:space:]' || true)
+            fi
+            APP_PORT="\${APP_PORT:-5050}"
+
             export NODE_ENV=production
-            export PORT=5000
-            export WEB_PORT=5000
+            export PORT="\$APP_PORT"
+            export WEB_PORT="\$APP_PORT"
+            echo "Deploying petik-web on port \$APP_PORT"
 
             if pm2 describe petik-web >/dev/null 2>&1; then
               pm2 restart petik-web --update-env
@@ -107,11 +114,20 @@ jobs:
               pm2 save
             fi
 
-            sleep 2
-            STATUS_CODE=\$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:5000/api/auth/me || true)
-            echo "Health check /api/auth/me HTTP status: \$STATUS_CODE"
+            STATUS_CODE="000"
+            for i in $(seq 1 15); do
+              sleep 1
+              STATUS_CODE=\$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:\$APP_PORT/api/auth/me" || true)
+              if [ "\$STATUS_CODE" = "200" ] || [ "\$STATUS_CODE" = "401" ]; then
+                break
+              fi
+            done
+            echo "Health check /api/auth/me on port \$APP_PORT HTTP status: \$STATUS_CODE"
             if [ "\$STATUS_CODE" != "200" ] && [ "\$STATUS_CODE" != "401" ]; then
-              pm2 logs petik-web --lines 30 --nostream || true
+              echo "--- Port \$APP_PORT listener ---"
+              ss -tlnp 2>/dev/null | grep ":\$APP_PORT" || true
+              echo "--- PM2 logs petik-web ---"
+              pm2 logs petik-web --lines 40 --nostream || true
               exit 1
             fi
           EOF

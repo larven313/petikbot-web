@@ -5,8 +5,8 @@ interface DeployGuideViewProps {
   onToast: (msg: string, type?: "ok" | "err") => void;
 }
 
-const ENV_SNIPPET = `PORT=5000
-WEB_PORT=5000
+const ENV_SNIPPET = `PORT=5050
+WEB_PORT=5050
 APP_URL=https://petikbot.psjpetik.my.id
 BOT_TOKEN=token_bot_telegram_dari_botfather
 GEMINI_API_KEY=api_key_gemini_dari_aistudio
@@ -28,24 +28,24 @@ const CLOUDFLARE_TUNNEL_SNIPPET = `# OPSI A (Direkomendasikan): Cloudflare Tunne
 # 2. Tambahkan Public Hostname:
 #    Subdomain : petikbot
 #    Domain    : psjpetik.my.id
-#    Service   : HTTP -> localhost:5000
+#    Service   : HTTP -> localhost:5050
 #
 # Jika belum pasang cloudflared di VPS (Ubuntu/Debian):
 # cloudflared tunnel route dns <NAMA_TUNNEL> petikbot.psjpetik.my.id
 # Config ingress (/etc/cloudflared/config.yml):
 ingress:
   - hostname: petikbot.psjpetik.my.id
-    service: http://127.0.0.1:5000
+    service: http://127.0.0.1:5050
   - service: http_status:404`;
 
 const NGINX_SNIPPET = `# OPSI B (Jika pakai Cloudflare Proxy DNS biasa / A Record awan oranye, bukan Tunnel):
-# Cloudflare DNS standar tetap masuk ke port 80/443 VPS, sehingga Nginx meneruskannya ke port 5000.
+# Cloudflare DNS standar tetap masuk ke port 80/443 VPS, sehingga Nginx meneruskannya ke port 5050.
 server {
     listen 80;
     server_name petikbot.psjpetik.my.id;
 
     location / {
-        proxy_pass http://127.0.0.1:5000;
+        proxy_pass http://127.0.0.1:5050;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection 'upgrade';
@@ -64,7 +64,7 @@ const BOT_HANDLER_SNIPPET = `// Tambahkan di bot Telegram (node-telegram-bot-api
 bot.on("callback_query", async (query) => {
   const data = query.data || "";
   if (data.startsWith("uname_dismiss:") || data.startsWith("uname_check:")) {
-    await fetch("http://127.0.0.1:5000/api/telegram/webhook", {
+    await fetch("http://127.0.0.1:5050/api/telegram/webhook", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ callback_query: query }),
@@ -90,19 +90,19 @@ export function DeployGuideView({ onToast }: DeployGuideViewProps) {
     {
       id: "env",
       title: "1. Environment VPS (.env)",
-      desc: "Set PORT=5000, BOT_TOKEN, WEB_SECRET, GEMINI_API_KEY, dan BOT_DATA_DIR (mengarah ke folder .json milik bot di luar folder repo web agar aman saat CI/CD pull).",
+      desc: "Set PORT=5050, BOT_TOKEN, WEB_SECRET, GEMINI_API_KEY, dan BOT_DATA_DIR (mengarah ke folder .json milik bot di luar folder repo web agar aman saat CI/CD pull).",
       code: ENV_SNIPPET,
     },
     {
       id: "cicd",
       title: "2. Auto-Deploy CI/CD GitHub Actions (.github/workflows/deploy.yml)",
-      desc: "Setiap kali push ke branch main, GitHub Actions otomatis cek TypeScript, build Vite, dan deploy ke VPS via SSH lalu restart PM2 di port 5000.",
+      desc: "Setiap kali push ke branch main, GitHub Actions otomatis cek TypeScript, build Vite, dan deploy ke VPS via SSH lalu restart PM2 di port 5050.",
       code: CICD_SNIPPET,
     },
     {
       id: "cf-tunnel",
       title: "3A. Cloudflare Tunnel (Tanpa Nginx — Paling Praktis)",
-      desc: "Jika memakai Cloudflare Tunnel (cloudflared), langsung arahkan petikbot.psjpetik.my.id ke http://127.0.0.1:5000 tanpa perlu install Nginx atau membuka port VPS.",
+      desc: "Jika memakai Cloudflare Tunnel (cloudflared), langsung arahkan petikbot.psjpetik.my.id ke http://127.0.0.1:5050 tanpa perlu install Nginx atau membuka port VPS.",
       code: CLOUDFLARE_TUNNEL_SNIPPET,
     },
     {
