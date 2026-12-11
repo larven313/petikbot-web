@@ -23,12 +23,7 @@ jobs:
           node-version: "22"
 
       - name: Install dependencies
-        run: |
-          if [ -f package-lock.json ]; then
-            npm ci
-          else
-            npm install
-          fi
+        run: npm install
 
       - name: TypeScript typecheck
         run: npm run lint
@@ -98,11 +93,7 @@ jobs:
             APP_DIR="\${APP_DIR/#\~/\$HOME}"
             cd "\$APP_DIR"
 
-            if [ -f package-lock.json ]; then
-              npm ci
-            else
-              npm install
-            fi
+            npm install
             npm run build
 
             export NODE_ENV=production
