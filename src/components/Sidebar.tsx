@@ -14,8 +14,9 @@ import {
   LogOut,
   Sun,
   Moon,
+  Eye,
 } from "lucide-react";
-import type { SessionUser, TabId } from "../types";
+import type { PreviewRoleOption, SessionUser, TabId } from "../types";
 
 interface SidebarProps {
   user: SessionUser;
@@ -26,6 +27,9 @@ interface SidebarProps {
   onCloseMobile: () => void;
   dark: boolean;
   onToggleTheme: () => void;
+  previewOptions?: PreviewRoleOption[];
+  switchingRole?: boolean;
+  onSwitchRole?: (mode: "superadmin" | "dosen" | "santri", targetKey?: string) => void;
 }
 
 interface NavGroup {
@@ -83,7 +87,18 @@ export function Sidebar({
   onCloseMobile,
   dark,
   onToggleTheme,
+  previewOptions = [],
+  switchingRole = false,
+  onSwitchRole,
 }: SidebarProps) {
+  const currentPreviewMode: "superadmin" | "dosen" | "santri" = !user.isPreviewMode
+    ? "superadmin"
+    : user.isSantri
+      ? "santri"
+      : "dosen";
+  const roleScopedOptions = previewOptions.filter(
+    (o) => o.role === (currentPreviewMode === "santri" ? "santri" : "dosen"),
+  );
   return (
     <>
       {openMobile && (
@@ -157,8 +172,68 @@ export function Sidebar({
                 ? user.username
                 : `@${user.username}`}{" "}
               · {user.levelLabel}
+              {user.isPreviewMode && " (Pratinjau)"}
             </div>
           </div>
+
+          {user.canPreviewRoles && onSwitchRole && (
+            <div className="mb-3 border-t border-slate-200 pt-3 dark:border-slate-800">
+              <div className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+                <Eye className="h-3.5 w-3.5 shrink-0" />
+                <span>Pratinjau Peran</span>
+              </div>
+              <div className="grid grid-cols-3 gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-950">
+                {(
+                  [
+                    { id: "superadmin", label: "Admin" },
+                    { id: "dosen", label: "Dosen" },
+                    { id: "santri", label: "Santri" },
+                  ] as const
+                ).map((tab) => {
+                  const active = currentPreviewMode === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      disabled={switchingRole}
+                      onClick={() => {
+                        if (tab.id === "superadmin") onSwitchRole("superadmin");
+                        else if (tab.id === "dosen") onSwitchRole("dosen", "dosen_sandbox");
+                        else onSwitchRole("santri", "sandbox");
+                        onCloseMobile();
+                      }}
+                      className={`rounded-md px-2 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 disabled:opacity-50 ${
+                        active
+                          ? "bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-slate-100"
+                          : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {user.isPreviewMode && roleScopedOptions.length > 0 && (
+                <select
+                  aria-label="Pilih target akun pratinjau"
+                  disabled={switchingRole}
+                  value={user.previewTargetKey || roleScopedOptions[0].key}
+                  onChange={(e) => {
+                    onSwitchRole(currentPreviewMode === "santri" ? "santri" : "dosen", e.target.value);
+                    onCloseMobile();
+                  }}
+                  className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+                >
+                  {roleScopedOptions.map((opt) => (
+                    <option key={opt.key} value={opt.key}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          )}
 
           <div className="flex items-center gap-2">
             <button

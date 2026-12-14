@@ -12,6 +12,18 @@ export interface SessionUser {
   userId?: number;
   noInduk?: string | null;
   backupId?: string | null;
+  isPreviewMode?: boolean;
+  realAdminUsername?: string;
+  previewTargetKey?: string;
+  previewTargetLabel?: string;
+  canPreviewRoles?: boolean;
+  isTesterSandbox?: boolean;
+}
+
+export interface PreviewRoleOption {
+  key: string;
+  label: string;
+  role: "santri" | "dosen";
 }
 
 export type TabId =

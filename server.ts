@@ -5,7 +5,11 @@ import fs from "fs";
 import { fileURLToPath } from "url";
 import {
   COOKIE_NAME,
+  PREVIEW_COOKIE_NAME,
   SESSION_TTL_MS,
+  createPreviewToken,
+  getPreviewRoleOptions,
+  getRealSuperAdminFromReq,
   requestOtp,
   verifyOtp,
   getSessionUser,
@@ -88,11 +92,13 @@ async function startServer() {
 
   app.post("/api/auth/logout", (req, res) => {
     const isHttps = req.secure || req.headers["x-forwarded-proto"] === "https";
-    res.clearCookie(COOKIE_NAME, {
+    const cookieOpts = {
       path: "/",
-      sameSite: isHttps ? "none" : "lax",
+      sameSite: (isHttps ? "none" : "lax") as "none" | "lax",
       secure: isHttps,
-    });
+    };
+    res.clearCookie(COOKIE_NAME, cookieOpts);
+    res.clearCookie(PREVIEW_COOKIE_NAME, cookieOpts);
     res.json({ ok: true });
   });
 
@@ -100,6 +106,69 @@ async function startServer() {
     const user = getSessionUser(req);
     if (!user) return res.status(401).json({ ok: false });
     res.json({ ok: true, user });
+  });
+
+  app.get("/api/auth/preview-options", (req, res) => {
+    const realAdmin = getRealSuperAdminFromReq(req);
+    if (!realAdmin) {
+      return res.status(403).json({ ok: false, message: "Fitur pratinjau peran hanya tersedia untuk Super Admin." });
+    }
+    res.json({ ok: true, options: getPreviewRoleOptions() });
+  });
+
+  app.post("/api/auth/preview-role", (req, res) => {
+    const realAdmin = getRealSuperAdminFromReq(req);
+    if (!realAdmin) {
+      return res.status(403).json({ ok: false, message: "Fitur pratinjau peran hanya tersedia untuk Super Admin." });
+    }
+    const originHeader = req.headers.origin;
+    const expectedHost = String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim();
+    if (originHeader && expectedHost) {
+      try {
+        if (new URL(originHeader).host !== expectedHost) {
+          return res.status(403).json({ ok: false, message: "Permintaan lintas domain ditolak." });
+        }
+      } catch {
+        return res.status(403).json({ ok: false, message: "Origin permintaan tidak valid." });
+      }
+    }
+
+    const mode = String(req.body?.mode || "superadmin").trim().toLowerCase();
+    const targetKey = typeof req.body?.targetKey === "string" ? req.body.targetKey.trim() : "";
+    const isHttps = req.secure || req.headers["x-forwarded-proto"] === "https";
+    const cookieOpts = {
+      httpOnly: true,
+      sameSite: (isHttps ? "none" : "lax") as "none" | "lax",
+      secure: isHttps,
+      path: "/",
+    };
+
+    if (mode === "superadmin" || mode === "off" || mode === "reset") {
+      res.clearCookie(PREVIEW_COOKIE_NAME, cookieOpts);
+      req.headers.cookie = (req.headers.cookie || "")
+        .split(";")
+        .filter((part) => !part.trim().startsWith(`${PREVIEW_COOKIE_NAME}=`))
+        .join("; ");
+      const user = getSessionUser(req);
+      return res.json({ ok: true, user });
+    }
+
+    if (mode !== "santri" && mode !== "dosen") {
+      return res.status(400).json({ ok: false, message: "Mode pratinjau harus santri, dosen, atau superadmin." });
+    }
+
+    const previewToken = createPreviewToken(realAdmin.username, mode, targetKey);
+    res.cookie(PREVIEW_COOKIE_NAME, previewToken, {
+      ...cookieOpts,
+      maxAge: SESSION_TTL_MS,
+    });
+    const prevParts = (req.headers.cookie || "")
+      .split(";")
+      .filter((part) => part.trim() && !part.trim().startsWith(`${PREVIEW_COOKIE_NAME}=`));
+    prevParts.push(`${PREVIEW_COOKIE_NAME}=${encodeURIComponent(previewToken)}`);
+    req.headers.cookie = prevParts.join("; ");
+    const user = getSessionUser(req);
+    return res.json({ ok: true, user });
   });
 
   // Telegram Webhook handler for /start and inline keyboard callbacks (uname_dismiss / uname_check)

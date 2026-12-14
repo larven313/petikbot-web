@@ -1,7 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode, useEffect, useRef, useState, useCallback } from "react";
-import { Menu, RefreshCw } from "lucide-react";
+import { Menu, RefreshCw, Eye, RotateCcw } from "lucide-react";
 import { apiFetch } from "./lib/api";
-import type { SessionUser, TabId } from "./types";
+import type { PreviewRoleOption, SessionUser, TabId } from "./types";
 import { LoginScreen } from "./components/LoginScreen";
 import { Sidebar } from "./components/Sidebar";
 import { ToastContainer, type ToastItem } from "./components/Toast";
@@ -125,6 +125,8 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [previewOptions, setPreviewOptions] = useState<PreviewRoleOption[]>([]);
+  const [switchingRole, setSwitchingRole] = useState(false);
   const [dark, setDark] = useState(() => {
     if (typeof window === "undefined") return false;
     return localStorage.getItem("petik_theme") === "dark";
@@ -201,9 +203,41 @@ export default function App() {
       .finally(() => setCheckingAuth(false));
   }, []);
 
+  useEffect(() => {
+    if (!user?.canPreviewRoles) {
+      setPreviewOptions([]);
+      return;
+    }
+    apiFetch<{ ok: boolean; options: PreviewRoleOption[] }>("/api/auth/preview-options")
+      .then((res) => setPreviewOptions(res.options || []))
+      .catch(() => {});
+  }, [user?.canPreviewRoles]);
+
+  async function handleSwitchRole(mode: "superadmin" | "dosen" | "santri", targetKey?: string) {
+    setSwitchingRole(true);
+    try {
+      const res = await apiFetch<{ ok: boolean; user: SessionUser }>("/api/auth/preview-role", {
+        method: "POST",
+        body: JSON.stringify({ mode, targetKey }),
+      });
+      setUser(res.user);
+      setRefreshTick((t) => t + 1);
+      if (mode === "superadmin") {
+        addToast("Kembali ke tampilan Super Admin.");
+      } else {
+        addToast(`Mode pratinjau aktif: ${res.user.levelLabel} (${res.user.displayName || res.user.username}).`);
+      }
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : "Gagal mengganti mode pratinjau", "err");
+    } finally {
+      setSwitchingRole(false);
+    }
+  }
+
   async function handleLogout() {
     await apiFetch("/api/auth/logout", { method: "POST" }).catch(() => {});
     setUser(null);
+    setPreviewOptions([]);
     setActiveTab("overview");
   }
 
@@ -256,6 +290,9 @@ export default function App() {
           onCloseMobile={() => setSidebarOpen(false)}
           dark={dark}
           onToggleTheme={() => setDark((d) => !d)}
+          previewOptions={previewOptions}
+          switchingRole={switchingRole}
+          onSwitchRole={handleSwitchRole}
         />
 
         <div className="flex min-w-0 flex-1 flex-col">
@@ -289,6 +326,30 @@ export default function App() {
           </header>
 
           <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 lg:p-6">
+            {(user.isPreviewMode || user.isTesterSandbox) && (
+              <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-800/80 dark:bg-amber-950/30 dark:text-amber-200">
+                <div className="flex min-w-0 items-center gap-2">
+                  <Eye className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" />
+                  <span>
+                    <strong className="font-semibold">Mode Pratinjau Baca-Saja</strong> · Menampilkan portal sebagai{" "}
+                    <strong className="font-semibold">{user.levelLabel}</strong> ({user.displayName || user.username}
+                    ). Data santri dan nilai asli aman dan tidak akan berubah.
+                  </span>
+                </div>
+                {user.canPreviewRoles && (
+                  <button
+                    type="button"
+                    disabled={switchingRole}
+                    onClick={() => handleSwitchRole("superadmin")}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:border-amber-700 dark:bg-slate-900 dark:text-amber-200 dark:hover:bg-amber-950/60 whitespace-nowrap shrink-0 disabled:opacity-50"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    <span>Kembali ke Super Admin</span>
+                  </button>
+                )}
+              </div>
+            )}
+            <div key={`${user.level}:${user.previewTargetKey || user.username}`}>
             {effectiveTab === "overview" && (
               <OverviewView
                 user={user}
@@ -353,6 +414,7 @@ export default function App() {
               />
             )}
             {effectiveTab === "deploy" && !user.isSantri && <DeployGuideView onToast={addToast} />}
+            </div>
           </main>
         </div>
       </div>

@@ -6,6 +6,7 @@ import { dispatchTelegramMessage, isLiveTelegramConfigured } from "./telegram";
 import type { BotUser, SessionRole } from "./types";
 
 export const COOKIE_NAME = "petik_admin_session";
+export const PREVIEW_COOKIE_NAME = "petik_role_preview";
 export const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 const OTP_TTL_MS = 5 * 60 * 1000;
 const MAX_ATTEMPTS = 5;
@@ -33,6 +34,18 @@ export interface SessionUser {
   userId?: number;
   noInduk?: string | null;
   backupId?: string | null;
+  isPreviewMode?: boolean;
+  realAdminUsername?: string;
+  previewTargetKey?: string;
+  previewTargetLabel?: string;
+  canPreviewRoles?: boolean;
+  isTesterSandbox?: boolean;
+}
+
+export interface PreviewRoleOption {
+  key: string;
+  label: string;
+  role: "santri" | "dosen";
 }
 
 const otpStore = new Map<string, OtpEntry>();
@@ -53,9 +66,13 @@ function signToken(payload: Record<string, unknown>): string {
   return `${data}.${sig}`;
 }
 
-function verifyToken(
-  token: string | undefined,
-): { username: string; level: SessionRole; userId?: number; noInduk?: string | null; exp: number } | null {
+function verifyToken<T extends { exp?: number } = {
+  username: string;
+  level: SessionRole;
+  userId?: number;
+  noInduk?: string | null;
+  exp: number;
+}>(token: string | undefined): T | null {
   if (!token || !token.includes(".")) return null;
   const [data, sig] = token.split(".");
   const expected = crypto.createHmac("sha256", getSecret()).update(data).digest("base64url");
@@ -65,10 +82,19 @@ function verifyToken(
   try {
     const parsed = JSON.parse(Buffer.from(data, "base64url").toString("utf-8"));
     if (!parsed.exp || parsed.exp < Date.now()) return null;
-    return parsed;
+    return parsed as T;
   } catch {
     return null;
   }
+}
+
+export function getTesterChatIds(): Set<number> {
+  const raw = process.env.TESTER_CHAT_IDS || "";
+  const ids = raw
+    .split(",")
+    .map((s) => Number(s.trim()))
+    .filter((n) => Number.isFinite(n) && n !== 0);
+  return new Set(ids);
 }
 
 export function parseCookies(req: Request): Record<string, string> {
@@ -331,6 +357,201 @@ export function verifyOtp(rawUsername: string, rawCode: string) {
   };
 }
 
+function buildSantriPreviewUser(realAdminUsername: string, targetKey: string): SessionUser {
+  const cleanKey = targetKey.trim();
+  if (!cleanKey || cleanKey === "sandbox") {
+    return {
+      username: "uji_santri",
+      displayName: "Santri Uji Coba",
+      level: "santri",
+      levelLabel: labelLevel("santri"),
+      isSuperAdmin: false,
+      isDosen: false,
+      isSantri: true,
+      noInduk: "SANDBOX-001",
+      backupId: "uji_santri",
+      isPreviewMode: true,
+      isTesterSandbox: true,
+      realAdminUsername,
+      previewTargetKey: "sandbox",
+      previewTargetLabel: "Santri Uji Coba (Virtual)",
+      canPreviewRoles: true,
+    };
+  }
+
+  const db = getDb();
+  const lower = cleanKey.replace(/^@/, "").toLowerCase();
+  for (const m of db.nilai) {
+    for (const ko of m.kelas || []) {
+      for (const [kelasKey, arr] of Object.entries(ko)) {
+        if (!Array.isArray(arr)) continue;
+        const found = arr.find(
+          (s) =>
+            (s.no_induk || "").toLowerCase() === lower ||
+            (s.username || "").toLowerCase() === lower ||
+            (s.backup_id || "").toLowerCase() === lower,
+        );
+        if (found) {
+          const handle = found.username || found.backup_id || `ptk_${found.chat_id || found.no_induk}`;
+          return {
+            username: handle,
+            displayName: found.nama,
+            level: "santri",
+            levelLabel: labelLevel("santri"),
+            isSuperAdmin: false,
+            isDosen: false,
+            isSantri: true,
+            userId: found.chat_id || undefined,
+            noInduk: found.no_induk || null,
+            backupId: found.backup_id || null,
+            isPreviewMode: true,
+            realAdminUsername,
+            previewTargetKey: found.no_induk || handle,
+            previewTargetLabel: `${found.nama} (${kelasKey.toUpperCase()})`,
+            canPreviewRoles: true,
+          };
+        }
+      }
+    }
+  }
+
+  const botUser = findSantriUser(cleanKey);
+  if (botUser) {
+    const handle = botUser.username || botUser.backup_id || `ptk_${botUser.id}`;
+    const displayName = [botUser.first_name, botUser.last_name].filter(Boolean).join(" ") || handle;
+    return {
+      username: handle,
+      displayName,
+      level: "santri",
+      levelLabel: labelLevel("santri"),
+      isSuperAdmin: false,
+      isDosen: false,
+      isSantri: true,
+      userId: botUser.id,
+      noInduk: botUser.no_induk || null,
+      backupId: botUser.backup_id || null,
+      isPreviewMode: true,
+      realAdminUsername,
+      previewTargetKey: cleanKey,
+      previewTargetLabel: displayName,
+      canPreviewRoles: true,
+    };
+  }
+
+  return buildSantriPreviewUser(realAdminUsername, "sandbox");
+}
+
+function buildDosenPreviewUser(realAdminUsername: string, targetKey: string): SessionUser {
+  const db = getDb();
+  const requestedUsername = targetKey.startsWith("admin:") ? targetKey.slice("admin:".length).trim() : "";
+  if (requestedUsername) {
+    const dosenAdmin = findAdmin(requestedUsername);
+    if (dosenAdmin && dosenAdmin.level === "dosen") {
+      const botUser = db.users.find((u) => (u.username || "").toLowerCase() === dosenAdmin.username.toLowerCase());
+      const displayName = botUser
+        ? [botUser.first_name, botUser.last_name].filter(Boolean).join(" ") || dosenAdmin.username
+        : dosenAdmin.username;
+      return {
+        username: dosenAdmin.username,
+        displayName,
+        level: "dosen",
+        levelLabel: labelLevel("dosen"),
+        isSuperAdmin: false,
+        isDosen: true,
+        isSantri: false,
+        userId: botUser?.id,
+        noInduk: botUser?.no_induk || null,
+        backupId: botUser?.backup_id || null,
+        isPreviewMode: true,
+        realAdminUsername,
+        previewTargetKey: `admin:${dosenAdmin.username}`,
+        previewTargetLabel: `Dosen @${dosenAdmin.username}`,
+        canPreviewRoles: true,
+      };
+    }
+  }
+
+  return {
+    username: realAdminUsername,
+    displayName: "Dosen (Pratinjau)",
+    level: "dosen",
+    levelLabel: labelLevel("dosen"),
+    isSuperAdmin: false,
+    isDosen: true,
+    isSantri: false,
+    isPreviewMode: true,
+    realAdminUsername,
+    previewTargetKey: "dosen_sandbox",
+    previewTargetLabel: "Dosen (Pratinjau Umum)",
+    canPreviewRoles: true,
+  };
+}
+
+export function getRealSuperAdminFromReq(req: Request): { username: string; displayName: string } | null {
+  const cookies = parseCookies(req);
+  const payload = verifyToken(cookies[COOKIE_NAME]);
+  if (!payload) return null;
+  const admin = findAdmin(payload.username);
+  if (!admin || admin.level !== "superadmin") return null;
+  const user = getDb().users.find((u) => (u.username || "").toLowerCase() === admin.username.toLowerCase());
+  const displayName = user ? [user.first_name, user.last_name].filter(Boolean).join(" ") : admin.username;
+  return { username: admin.username, displayName: displayName || admin.username };
+}
+
+export function createPreviewToken(
+  realAdminUsername: string,
+  mode: "santri" | "dosen",
+  targetKey?: string,
+): string {
+  return signToken({
+    kind: "role_preview",
+    actor: realAdminUsername,
+    mode,
+    targetKey: String(targetKey || "").trim(),
+    exp: Date.now() + SESSION_TTL_MS,
+  });
+}
+
+export function getPreviewRoleOptions(): PreviewRoleOption[] {
+  const db = getDb();
+  const options: PreviewRoleOption[] = [
+    { key: "sandbox", label: "Santri Uji Coba (Virtual Sandbox)", role: "santri" },
+    { key: "dosen_sandbox", label: "Dosen (Pratinjau Umum)", role: "dosen" },
+  ];
+
+  for (const adm of db.admins) {
+    if (adm.level === "dosen") {
+      options.push({
+        key: `admin:${adm.username}`,
+        label: `Dosen @${adm.username}`,
+        role: "dosen",
+      });
+    }
+  }
+
+  const seenSantri = new Set<string>();
+  const santriList: PreviewRoleOption[] = [];
+  for (const m of db.nilai) {
+    for (const ko of m.kelas || []) {
+      for (const [kelasKey, arr] of Object.entries(ko)) {
+        if (!Array.isArray(arr)) continue;
+        for (const s of arr) {
+          const key = s.no_induk || s.username || s.backup_id;
+          if (!key || seenSantri.has(key.toLowerCase())) continue;
+          seenSantri.add(key.toLowerCase());
+          santriList.push({
+            key,
+            label: `${s.nama} (${kelasKey.toUpperCase()})`,
+            role: "santri",
+          });
+        }
+      }
+    }
+  }
+  santriList.sort((a, b) => a.label.localeCompare(b.label, "id"));
+  return [...options, ...santriList.slice(0, 45)];
+}
+
 export function getSessionUser(req: Request): SessionUser | null {
   const cookies = parseCookies(req);
   const payload = verifyToken(cookies[COOKIE_NAME]);
@@ -338,6 +559,29 @@ export function getSessionUser(req: Request): SessionUser | null {
 
   const admin = findAdmin(payload.username);
   if (admin) {
+    if (admin.level === "superadmin" && cookies[PREVIEW_COOKIE_NAME]) {
+      const preview = verifyToken<{
+        kind?: string;
+        actor?: string;
+        mode?: "santri" | "dosen";
+        targetKey?: string;
+        exp: number;
+      }>(cookies[PREVIEW_COOKIE_NAME]);
+      if (
+        preview &&
+        preview.kind === "role_preview" &&
+        preview.actor &&
+        preview.actor.toLowerCase() === admin.username.toLowerCase()
+      ) {
+        if (preview.mode === "santri") {
+          return buildSantriPreviewUser(admin.username, preview.targetKey || "sandbox");
+        }
+        if (preview.mode === "dosen") {
+          return buildDosenPreviewUser(admin.username, preview.targetKey || "dosen_sandbox");
+        }
+      }
+    }
+
     const user = getDb().users.find((u) => (u.username || "").toLowerCase() === admin.username.toLowerCase());
     const displayName = user ? [user.first_name, user.last_name].filter(Boolean).join(" ") : admin.username;
     return {
@@ -351,6 +595,7 @@ export function getSessionUser(req: Request): SessionUser | null {
       userId: user?.id,
       noInduk: user?.no_induk || null,
       backupId: user?.backup_id || null,
+      canPreviewRoles: admin.level === "superadmin",
     };
   }
 
@@ -358,6 +603,7 @@ export function getSessionUser(req: Request): SessionUser | null {
   if (!santriUser) return null;
   const canonicalUsername = santriUser.username || santriUser.backup_id || `ptk_${santriUser.id}`;
   const displayName = [santriUser.first_name, santriUser.last_name].filter(Boolean).join(" ") || canonicalUsername;
+  const isTesterSandbox = getTesterChatIds().has(santriUser.id);
   return {
     username: canonicalUsername,
     displayName,
@@ -369,6 +615,7 @@ export function getSessionUser(req: Request): SessionUser | null {
     userId: santriUser.id,
     noInduk: santriUser.no_induk || null,
     backupId: santriUser.backup_id || null,
+    isTesterSandbox,
   };
 }
 

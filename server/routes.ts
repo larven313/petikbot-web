@@ -791,6 +791,83 @@ function buildPersonalSantriStats(
   };
 }
 
+function buildSandboxPersonalStats(
+  db: ReturnType<typeof getDb>,
+  user: NonNullable<AuthedRequest["adminUser"]>,
+  totalPoinParticipants: number,
+) {
+  const sampleMatkuls = (db.nilai.length
+    ? db.nilai.slice(0, 3)
+    : [{ matkul: "Pengelolaan Database", dosen: "Dosen PeTIK", kelas: [] }]
+  ).map((m, idx) => {
+    const kelasKey = Object.keys((m.kelas || [])[0] || { ppw: [] })[0] || "ppw";
+    const baseScores = idx === 0 ? [92, 88, 90, 85] : idx === 1 ? [80, 76, 84, 72] : [86, 82, 88, 79];
+    const breakdown = baseScores.map((score, i) => ({
+      key: String(i + 1),
+      label: `P${i + 1}`,
+      score,
+      classAvg: 81,
+      komentar: i === 0 ? "Contoh catatan sandbox (simulasi)" : "",
+      status: (score >= 85 ? "bagus" : score >= 75 ? "cukup" : "kurang") as "bagus" | "cukup" | "kurang",
+    }));
+    const avg = +(baseScores.reduce((a, b) => a + b, 0) / baseScores.length).toFixed(1);
+    return {
+      matkul: m.matkul,
+      dosen: m.dosen || "Dosen PeTIK",
+      kelas: kelasKey.toUpperCase(),
+      rataRata: avg,
+      huruf: scoreToLetter(avg),
+      peringkat: idx + 3,
+      totalPesertaKelas: 15,
+      classAverage: 81,
+      gapVsClass: +(avg - 81).toFixed(1),
+      strengths: [{ label: "P1", score: baseScores[0], komentar: "Simulasi keunggulan materi" }],
+      weaknesses: baseScores[3] < 80 ? [{ label: "P4", score: baseScores[3], komentar: "", reason: "Simulasi latihan evaluasi" }] : [],
+      breakdown,
+    };
+  });
+
+  const sorted = [...sampleMatkuls].sort((a, b) => (b.rataRata ?? -1) - (a.rataRata ?? -1));
+  const overallAvg = +(
+    sampleMatkuls.reduce((acc, m) => acc + (m.rataRata ?? 0), 0) / sampleMatkuls.length
+  ).toFixed(1);
+
+  return {
+    santri: {
+      nama: `${user.displayName} (Sandbox)`,
+      no_induk: user.noInduk || "SANDBOX-001",
+      handle: user.username.startsWith("@") ? user.username : `@${user.username}`,
+      kelas: sampleMatkuls[0]?.kelas || "PPW",
+      totalPoin: 120,
+      poinRank: null,
+      totalPoinParticipants,
+    },
+    overallRataRata: overallAvg,
+    overallHuruf: scoreToLetter(overallAvg),
+    bestMatkul: sorted[0]
+      ? {
+          matkul: sorted[0].matkul,
+          rataRata: sorted[0].rataRata,
+          huruf: sorted[0].huruf,
+          gapVsClass: sorted[0].gapVsClass,
+        }
+      : null,
+    weakestMatkul: sorted[sorted.length - 1]
+      ? {
+          matkul: sorted[sorted.length - 1].matkul,
+          rataRata: sorted[sorted.length - 1].rataRata,
+          huruf: sorted[sorted.length - 1].huruf,
+          gapVsClass: sorted[sorted.length - 1].gapVsClass,
+        }
+      : null,
+    strengthSummary: [
+      `${sampleMatkuls[0]?.matkul || "Matkul"}: Data simulasi sandbox — tidak tersimpan ke database santri.`,
+    ],
+    weaknessSummary: [],
+    matkuls: sampleMatkuls,
+  };
+}
+
 export function createApiRouter() {
   const router = express.Router();
 
@@ -803,6 +880,17 @@ export function createApiRouter() {
     "/assesmen",
     "/jadwal",
   ]);
+
+  router.use((req: AuthedRequest, res, next) => {
+    if (!req.adminUser?.isPreviewMode && !req.adminUser?.isTesterSandbox) return next();
+    if (req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") return next();
+    if (req.method === "POST" && req.path === "/errors/report-client") return next();
+    return res.status(403).json({
+      ok: false,
+      message:
+        "Mode Pratinjau / Sandbox bersifat baca-saja agar data santri dan nilai asli tidak ikut berubah. Kembali ke mode Super Admin untuk menyimpan perubahan.",
+    });
+  });
 
   router.use((req: AuthedRequest, res, next) => {
     if (!req.adminUser?.isSantri) return next();
@@ -1053,9 +1141,16 @@ export function createApiRouter() {
     const personalTarget = user.isSantri
       ? user.noInduk || user.username
       : requestedSantri || "";
-    const personalStats = personalTarget
+    let personalStats = personalTarget
       ? buildPersonalSantriStats(personalTarget, poinLeaderboard)
       : null;
+    if (
+      user.isSantri &&
+      (user.isTesterSandbox || (user.isPreviewMode && user.previewTargetKey === "sandbox")) &&
+      (!personalStats || personalStats.matkuls.length === 0)
+    ) {
+      personalStats = buildSandboxPersonalStats(db, user, poinLeaderboard.length);
+    }
 
     const tanpaUsernameUsers = db.users.filter((u) => !u.username);
     const errStore = !user.isSantri ? readErrorStore() : { errors: [] };

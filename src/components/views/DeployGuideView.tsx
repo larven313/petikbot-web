@@ -72,6 +72,42 @@ bot.on("callback_query", async (query) => {
   }
 });`;
 
+const TESTER_SANDBOX_SNIPPET = `// 1. Tambahkan ID Telegram akun uji (mis. Kira Yagami) di .env bot & web:
+//    TESTER_CHAT_IDS=1234567890
+//
+// 2. Module siap pakai sudah tersedia di repo pada file:
+//    bot-sandbox/testerSandbox.cjs
+//
+// 3. Pasang di listener pesan bot Telegram (sebelum handler /nilai, /rekap, /hadir, dll):
+const { handleTesterSandboxMessage } = require("./bot-sandbox/testerSandbox.cjs");
+
+bot.on("message", async (msg) => {
+  // Jika pengirim termasuk TESTER_CHAT_IDS dan mode sandbox aktif,
+  // bot membalas dengan data simulasi di memori (tidak menulis ke nilai.json/poin.json).
+  if (await handleTesterSandboxMessage(bot, msg)) return;
+
+  // ...handler normal bot untuk santri asli...
+});
+
+// Command di chat Telegram khusus tester:
+// /sandbox on | /sandbox off | /sandbox status | /sandbox reset`;
+
+const STAGING_BOT_SNIPPET = `# OPSI STAGING BOT TERPISAH (Untuk uji penuh tanpa sentuh data produksi)
+# 1. Buat bot baru di @BotFather, misal @PeTIK_StagingBot -> dapat BOT_TOKEN_STAGING
+# 2. Siapkan folder data terpisah hasil salinan awal tanpa mengotori produksi:
+mkdir -p /home/petikbot-staging/bot-data
+cp /home/petikbot-data/*.json /home/petikbot-staging/bot-data/
+
+# 3. Buat .env khusus staging:
+BOT_TOKEN=token_bot_staging_dari_botfather
+BOT_DATA_DIR=/home/petikbot-staging/bot-data
+WEB_PORT=5051
+PORT=5051
+ADMIN_USERNAMES=sukmax31
+
+# 4. Jalankan via PM2 terpisah:
+pm2 start index.js --name petik-bot-staging`;
+
 export function DeployGuideView({ onToast }: DeployGuideViewProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -114,8 +150,20 @@ export function DeployGuideView({ onToast }: DeployGuideViewProps) {
     {
       id: "handler",
       title: "4. Sinkron Webhook / Callback Bot Telegram",
-      desc: "Hubungkan webhook atau teruskan callback_query dari polling bot ke port 5000 agar tombol 'Hilangkan Notif' & '/start' tanpa username langsung tersinkron.",
+      desc: "Hubungkan webhook atau teruskan callback_query dari polling bot ke port 5050 agar tombol 'Hilangkan Notif' & '/start' tanpa username langsung tersinkron.",
       code: BOT_HANDLER_SNIPPET,
+    },
+    {
+      id: "tester-sandbox",
+      title: "5. Sandbox Akun Uji Bot Telegram (TESTER_CHAT_IDS)",
+      desc: "Aktifkan mode sandbox di memori untuk akun uji coba (seperti Kira Yagami) agar bebas tes /nilai, /rekap, /hadir, dan /poin tanpa mencatat ke data santri asli.",
+      code: TESTER_SANDBOX_SNIPPET,
+    },
+    {
+      id: "staging-bot",
+      title: "6. Bot Staging Terpisah (Uji Fitur Penuh)",
+      desc: "Jalankan bot Telegram kedua dengan token @BotFather dan folder BOT_DATA_DIR terpisah agar pengujian tulis database tetap terisolasi dari produksi.",
+      code: STAGING_BOT_SNIPPET,
     },
   ];
 
