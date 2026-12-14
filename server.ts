@@ -65,7 +65,7 @@ process.on("unhandledRejection", (reason) => {
 async function startServer() {
   const app = express();
   app.set("trust proxy", 1);
-  app.use(express.json({ limit: "12mb" }));
+  app.use(express.json({ limit: "35mb" }));
 
   // Auth routes (OTP via Telegram)
   app.post("/api/auth/request-otp", async (req, res) => {

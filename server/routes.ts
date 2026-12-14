@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import crypto from "crypto";
 import express from "express";
 import {
   requireStaff,
@@ -34,7 +35,7 @@ import {
   inspectSystemHealth,
   runAiAgentAnalysis,
 } from "./aiAgent";
-import { dispatchTelegramMessage, isLiveTelegramConfigured } from "./telegram";
+import { dispatchTelegramMessage, isLiveTelegramConfigured, type TelegramAttachmentOption } from "./telegram";
 import {
   assignUsernameAndSync,
   dismissUsernameReminder,
@@ -53,12 +54,21 @@ import {
 } from "./usernameReminder";
 import type {
   BobotNilaiMatkul,
+  KlaimBukti,
+  KlaimBuktiMedia,
+  KlaimItem,
   NilaiSheetColumnMapping,
   NilaiSheetSource,
   NotifMode,
   PresensiStatus,
   SantriNilai,
+  Top3AwardWinner,
 } from "./types";
+import {
+  TOP3_ANNOUNCEMENT_TEMPLATES,
+  escapeTelegramHtml,
+  pickNextTop3TemplateForGroup,
+} from "../shared/top3Templates";
 import { fetchGoogleSheetCsv, normalizeGoogleSheetCsvUrl } from "./googleSheets";
 import {
   autoDetectNilaiMapping,
@@ -877,6 +887,7 @@ export function createApiRouter() {
     "/nilai",
     "/poin",
     "/hadiah",
+    "/klaim/feed",
     "/kelompok",
     "/assesmen",
     "/jadwal",
@@ -896,7 +907,9 @@ export function createApiRouter() {
   router.use((req: AuthedRequest, res, next) => {
     if (!req.adminUser?.isSantri) return next();
     if (req.method === "POST" && req.path === "/errors/report-client") return next();
-    if (req.method === "GET" && SANTRI_ALLOWED_GET.has(req.path)) return next();
+    if (req.method === "GET" && (SANTRI_ALLOWED_GET.has(req.path) || req.path.startsWith("/klaim/bukti-file/"))) {
+      return next();
+    }
     return res.status(403).json({ ok: false, message: "Akses ditolak: fitur ini khusus Admin atau Dosen." });
   });
 
@@ -1197,6 +1210,10 @@ export function createApiRouter() {
             pendingApprovalsCount: aiStore.approvals.filter((a) => a.status === "pending").length,
           }
         : null,
+      recentKlaimNotifs: [...db.klaim]
+        .filter((k) => k.status === "disetujui")
+        .sort((a, b) => (b.diproseAt || b.at) - (a.diproseAt || a.at))
+        .slice(0, 12),
       logs: user.isSantri ? [] : db.logs.slice(-40).reverse(),
       outbox: user.isSantri ? [] : db.outbox.slice(0, 20),
     });
@@ -1877,12 +1894,566 @@ export function createApiRouter() {
     res.json({ ok: true, total: r.total });
   });
 
+  /* ── 3B. TOP 3 MATKUL REWARD & PER-GROUP ANNOUNCEMENT BROADCAST ── */
+  function buildTop3StudentCandidate(s: SantriNilai, kelasKey: string) {
+    const linked = findUserForSantri(s);
+    const uname = linked?.username || s.username || null;
+    const backupId = linked ? ensureFallbackIdentity(linked) : s.backup_id || null;
+    const chatId = linked?.id || s.chat_id || null;
+    const key = uname || backupId || (chatId ? `ptk_${chatId}` : "") || s.no_induk || s.nama;
+    return {
+      key,
+      nama: s.nama,
+      username: uname,
+      backup_id: backupId,
+      chat_id: chatId,
+      no_induk: s.no_induk || linked?.no_induk || null,
+      kelas: kelasKey.toUpperCase(),
+      rataRata: s["rata-rata"] ?? null,
+      huruf: s.huruf || scoreToLetter(s["rata-rata"] ?? null),
+      peringkat: s.peringkat ?? null,
+      hasPointTarget: Boolean(uname || backupId || chatId),
+    };
+  }
+
+  router.get("/poin/top3-preview", (req: AuthedRequest, res) => {
+    syncNilaiUsernamesFromUsers({ save: true });
+    const db = getDb();
+
+    const allowedMatkuls = db.nilai
+      .filter((m) => isMatkulAllowedForUser(db, req.adminUser!, m.matkul))
+      .map((m) => m.matkul);
+
+    const matkuls = db.nilai.map((m) => {
+      const kelasKeys: string[] = [];
+      const byKelas: Record<string, ReturnType<typeof buildTop3StudentCandidate>[]> = {};
+      const allMap = new Map<string, ReturnType<typeof buildTop3StudentCandidate>>();
+
+      for (const ko of m.kelas || []) {
+        for (const [kKey, arr] of Object.entries(ko)) {
+          if (!Array.isArray(arr)) continue;
+          const cleanK = kKey.toLowerCase();
+          if (!kelasKeys.includes(cleanK)) kelasKeys.push(cleanK);
+          const rows = arr
+            .map((s) => buildTop3StudentCandidate(s, cleanK))
+            .sort((a, b) => (b.rataRata ?? -1) - (a.rataRata ?? -1) || a.nama.localeCompare(b.nama, "id"));
+          byKelas[cleanK] = rows;
+          for (const r of rows) {
+            const dedupeKey = (r.no_induk || r.key || r.nama).toLowerCase();
+            const existing = allMap.get(dedupeKey);
+            if (!existing || (r.rataRata ?? -1) > (existing.rataRata ?? -1)) {
+              allMap.set(dedupeKey, r);
+            }
+          }
+        }
+      }
+
+      const allSorted = [...allMap.values()].sort(
+        (a, b) => (b.rataRata ?? -1) - (a.rataRata ?? -1) || a.nama.localeCompare(b.nama, "id"),
+      );
+
+      return {
+        matkul: m.matkul,
+        dosen: m.dosen,
+        allowed: allowedMatkuls.includes(m.matkul),
+        kelasKeys,
+        byKelas,
+        allStudents: allSorted,
+      };
+    });
+
+    const allStudents = getDaftarSantriGabungan().map((s) => ({
+      key: s.key,
+      nama: s.nama,
+      username: s.username,
+      backup_id: s.backup_id,
+      chat_id: s.chat_id,
+      no_induk: s.no_induk,
+      kelas: s.kelas ? s.kelas.toUpperCase() : "-",
+      rataRata: null as number | null,
+      huruf: null as string | null,
+      peringkat: null as number | null,
+      hasPointTarget: Boolean(s.username || s.backup_id || s.chat_id),
+    }));
+
+    res.json({
+      ok: true,
+      matkuls,
+      allowedMatkuls,
+      allStudents,
+      groups: db.groups,
+      templates: TOP3_ANNOUNCEMENT_TEMPLATES,
+      usedTemplateIdsByGroup: db.top3TemplateHistory || {},
+      recentAwards: [...(db.top3AwardsLog || [])].sort((a, b) => b.sentAt - a.sentAt).slice(0, 20),
+    });
+  });
+
+  router.post("/poin/top3-send", async (req: AuthedRequest, res) => {
+    const db = getDb();
+    const {
+      matkul,
+      kelasKey,
+      groupId,
+      templateId,
+      pesan,
+      winners,
+      verified,
+      kirimDmPemenang,
+    } = req.body || {};
+
+    if (verified !== true) {
+      return res.status(400).json({
+        ok: false,
+        message: "Silakan centang konfirmasi verifikasi daftar Juara 1–3 terlebih dahulu sebelum mengirim.",
+      });
+    }
+
+    const cleanMatkul = String(matkul || "").trim();
+    if (!cleanMatkul) {
+      return res.status(400).json({ ok: false, message: "Mata kuliah wajib dipilih." });
+    }
+    if (!isMatkulAllowedForUser(db, req.adminUser!, cleanMatkul)) {
+      return res.status(403).json({
+        ok: false,
+        message: "Anda hanya dapat memberikan apresiasi Top 3 untuk mata kuliah yang Anda ampu.",
+      });
+    }
+
+    const numGroupId = Number(groupId);
+    const group = db.groups.find((g) => g.id === numGroupId);
+    if (!group) {
+      return res.status(400).json({ ok: false, message: "Grup Telegram tujuan wajib dipilih dan valid." });
+    }
+
+    const cleanTemplateId = String(templateId || "").trim();
+    const validTpl = TOP3_ANNOUNCEMENT_TEMPLATES.find((t) => t.id === cleanTemplateId);
+    if (!validTpl) {
+      return res.status(400).json({ ok: false, message: "Template variasi pengumuman tidak valid." });
+    }
+
+    const groupHistoryKey = String(group.id);
+    if (!db.top3TemplateHistory) db.top3TemplateHistory = {};
+    let usedForGroup = Array.isArray(db.top3TemplateHistory[groupHistoryKey])
+      ? [...db.top3TemplateHistory[groupHistoryKey]]
+      : [];
+
+    const allTemplateIds = TOP3_ANNOUNCEMENT_TEMPLATES.map((t) => t.id);
+    const unusedInGroup = allTemplateIds.filter((id) => !usedForGroup.includes(id));
+    let cycleReset = false;
+    if (unusedInGroup.length === 0) {
+      usedForGroup = [];
+      cycleReset = true;
+    } else if (usedForGroup.includes(cleanTemplateId)) {
+      const suggestion = pickNextTop3TemplateForGroup(usedForGroup).template;
+      return res.status(400).json({
+        ok: false,
+        message: `Variasi "${validTpl.label}" sudah pernah dipakai di grup "${group.title}". Pilih variasi lain (misalnya "${suggestion.label}").`,
+      });
+    }
+
+    if (!Array.isArray(winners) || winners.length !== 3) {
+      return res.status(400).json({ ok: false, message: "Daftar pemenang harus tepat 3 orang (Juara 1, 2, dan 3)." });
+    }
+
+    const cleanPesan = String(pesan || "").trim();
+    if (!cleanPesan) {
+      return res.status(400).json({ ok: false, message: "Isi pengumuman grup tidak boleh kosong." });
+    }
+
+    const normalizedWinners: Top3AwardWinner[] = [];
+    const seenKeys = new Set<string>();
+    for (let idx = 0; idx < 3; idx++) {
+      const w = winners[idx] || {};
+      const rank = (idx + 1) as 1 | 2 | 3;
+      const rawKey = String(w.key || "").trim();
+      const rawNama = String(w.nama || "").trim();
+      const poinVal = parseInt(w.poin, 10);
+      const alasanVal = String(w.alasan || "").trim() || `Juara ${rank} Matkul ${cleanMatkul}`;
+
+      if (!rawNama || (!rawKey && !w.username && !w.backup_id && !w.chat_id)) {
+        return res.status(400).json({ ok: false, message: `Data pemenang Juara ${rank} belum lengkap.` });
+      }
+      if (isNaN(poinVal) || poinVal <= 0 || poinVal > 10000) {
+        return res.status(400).json({ ok: false, message: `Poin untuk Juara ${rank} harus antara 1 sampai 10.000.` });
+      }
+      const dedupeCheck = (rawKey || rawNama).toLowerCase();
+      if (seenKeys.has(dedupeCheck)) {
+        return res.status(400).json({ ok: false, message: "Santri yang sama tidak boleh menempati lebih dari satu posisi juara." });
+      }
+      seenKeys.add(dedupeCheck);
+
+      const candidateIdentifier =
+        String(w.username || w.backup_id || w.chat_id || rawKey).replace(/^@/, "").trim();
+      const botUser = findBotUserByIdentifier(candidateIdentifier) ||
+        db.users.find((u) => getUserDisplayName(u).toLowerCase() === rawNama.toLowerCase());
+
+      normalizedWinners.push({
+        rank,
+        key: botUser ? getCanonicalHandle(botUser) : candidateIdentifier || rawNama,
+        nama: rawNama,
+        username: botUser?.username || (w.username ? String(w.username).replace(/^@/, "") : null),
+        backup_id: botUser ? ensureFallbackIdentity(botUser) : (w.backup_id || null),
+        chat_id: botUser?.id || (w.chat_id ? Number(w.chat_id) : null),
+        no_induk: w.no_induk || botUser?.no_induk || null,
+        kelas: w.kelas ? String(w.kelas) : null,
+        rataRata: w.rataRata !== undefined && w.rataRata !== null ? Number(w.rataRata) : null,
+        huruf: w.huruf ? String(w.huruf) : null,
+        poin: poinVal,
+        alasan: alasanVal,
+      });
+    }
+
+    const creditedResults: Array<{ rank: number; nama: string; total: number; poin: number }> = [];
+    for (const w of normalizedWinners) {
+      const targetId = w.username || w.backup_id || (w.chat_id ? String(w.chat_id) : "") || w.key;
+      const resPoin = tambahPoinInternal(
+        targetId,
+        w.poin,
+        w.alasan,
+        req.adminUser!.username,
+        w.nama,
+        w.no_induk,
+      );
+      creditedResults.push({ rank: w.rank, nama: w.nama, total: resPoin.total, poin: w.poin });
+
+      if (kirimDmPemenang !== false) {
+        const botUser =
+          (w.chat_id ? db.users.find((u) => u.id === w.chat_id) : undefined) ||
+          findBotUserByIdentifier(targetId);
+        if (botUser) {
+          const medal = w.rank === 1 ? "🥇" : w.rank === 2 ? "🥈" : "🥉";
+          await dispatchTelegramMessage({
+            chatId: botUser.id,
+            targetLabel: botUser.username ? `@${botUser.username}` : `${w.nama} (${ensureFallbackIdentity(botUser)})`,
+            type: "notif",
+            text:
+              `${medal} <b>Selamat! Kamu Meraih ${escapeTelegramHtml(w.alasan)}</b>\n\n` +
+              `🎁 <b>Bonus Poin:</b> +${w.poin} poin\n` +
+              `💰 <b>Total Poin Sekarang:</b> ${resPoin.total} poin\n` +
+              `👤 <b>Diverifikasi oleh:</b> @${escapeTelegramHtml(req.adminUser!.username)}`,
+            userId: botUser.id,
+            skipErrorLog: true,
+          });
+        }
+      }
+    }
+
+    const broadcastRes = await dispatchTelegramMessage({
+      chatId: group.id,
+      targetLabel: group.title,
+      type: "broadcast",
+      text: cleanPesan,
+    });
+
+    usedForGroup.push(cleanTemplateId);
+    db.top3TemplateHistory[groupHistoryKey] = [...new Set(usedForGroup)];
+
+    const awardRecord = {
+      id: `top3_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      matkul: cleanMatkul,
+      kelasKey: String(kelasKey || "all"),
+      groupId: group.id,
+      groupTitle: group.title,
+      templateId: cleanTemplateId,
+      pesan: cleanPesan,
+      winners: normalizedWinners,
+      sentBy: req.adminUser!.username,
+      sentAt: Date.now(),
+      deliveredViaBotApi: broadcastRes.viaBotApi,
+    };
+
+    if (!db.top3AwardsLog) db.top3AwardsLog = [];
+    db.top3AwardsLog.unshift(awardRecord);
+    if (db.top3AwardsLog.length > 100) db.top3AwardsLog = db.top3AwardsLog.slice(0, 100);
+    saveDb();
+
+    writeLog(
+      "TOP3_APRESIASI",
+      `@${req.adminUser!.username} kirim apresiasi Top 3 ${cleanMatkul} ke "${group.title}" (${normalizedWinners.map((w) => `${w.rank}. ${w.nama} +${w.poin}`).join(", ")})`,
+    );
+
+    res.json({
+      ok: true,
+      award: awardRecord,
+      creditedResults,
+      usedTemplateIds: db.top3TemplateHistory[groupHistoryKey],
+      cycleReset,
+      deliveredViaBotApi: broadcastRes.viaBotApi,
+      broadcastError: broadcastRes.error || null,
+    });
+  });
+
+  /* ── 3C. KLAIM HADIAH, BUKTI MEDIA & MULTI-USER NOTIFICATIONS ── */
+  const KLAIM_UPLOAD_DIR = path.resolve(process.cwd(), "data", "uploads", "klaim");
+  const MAX_KLAIM_UPLOAD_BYTES = 20 * 1024 * 1024;
+  const ALLOWED_KLAIM_EXTENSIONS: Record<string, { mime: string; kind: "image" | "video" | "file" }> = {
+    ".jpg": { mime: "image/jpeg", kind: "image" },
+    ".jpeg": { mime: "image/jpeg", kind: "image" },
+    ".png": { mime: "image/png", kind: "image" },
+    ".webp": { mime: "image/webp", kind: "image" },
+    ".gif": { mime: "image/gif", kind: "image" },
+    ".mp4": { mime: "video/mp4", kind: "video" },
+    ".mov": { mime: "video/quicktime", kind: "video" },
+    ".webm": { mime: "video/webm", kind: "video" },
+    ".m4v": { mime: "video/x-m4v", kind: "video" },
+    ".pdf": { mime: "application/pdf", kind: "file" },
+    ".txt": { mime: "text/plain; charset=utf-8", kind: "file" },
+    ".csv": { mime: "text/csv; charset=utf-8", kind: "file" },
+    ".doc": { mime: "application/msword", kind: "file" },
+    ".docx": { mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", kind: "file" },
+    ".xls": { mime: "application/vnd.ms-excel", kind: "file" },
+    ".xlsx": { mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", kind: "file" },
+    ".ppt": { mime: "application/vnd.ms-powerpoint", kind: "file" },
+    ".pptx": { mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation", kind: "file" },
+    ".zip": { mime: "application/zip", kind: "file" },
+    ".rar": { mime: "application/vnd.rar", kind: "file" },
+  };
+
+  function getSafeBuktiFilePath(fileName: string): string | null {
+    if (!/^[a-zA-Z0-9._-]+$/.test(fileName)) return null;
+    const ext = path.extname(fileName).toLowerCase();
+    if (!ALLOWED_KLAIM_EXTENSIONS[ext]) return null;
+    const resolved = path.resolve(KLAIM_UPLOAD_DIR, fileName);
+    if (!resolved.startsWith(KLAIM_UPLOAD_DIR + path.sep)) return null;
+    return resolved;
+  }
+
+  function sanitizeKlaimBuktiInput(rawBukti: unknown, updatedBy: string): KlaimBukti | null {
+    if (!rawBukti || typeof rawBukti !== "object") return null;
+    const obj = rawBukti as { teks?: unknown; media?: unknown };
+    const teks = typeof obj.teks === "string" ? obj.teks.trim().slice(0, 2000) : "";
+    const mediaList: KlaimBuktiMedia[] = [];
+    if (Array.isArray(obj.media)) {
+      for (const item of obj.media.slice(0, 8)) {
+        if (!item || typeof item !== "object") continue;
+        const m = item as Record<string, unknown>;
+        const fileName = String(m.fileName || "").trim();
+        const safePath = getSafeBuktiFilePath(fileName);
+        if (!safePath || !fs.existsSync(safePath)) continue;
+        const ext = path.extname(fileName).toLowerCase();
+        const spec = ALLOWED_KLAIM_EXTENSIONS[ext];
+        if (!spec) continue;
+        const stat = fs.statSync(safePath);
+        mediaList.push({
+          id: String(m.id || `bkt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`),
+          kind: spec.kind,
+          fileName,
+          originalName: String(m.originalName || fileName).replace(/[\r\n"/\\]/g, "_").slice(0, 120),
+          mimeType: spec.mime,
+          size: stat.size,
+          url: `/api/klaim/bukti-file/${encodeURIComponent(fileName)}`,
+          uploadedAt: Number(m.uploadedAt) || Date.now(),
+        });
+      }
+    }
+    if (!teks && mediaList.length === 0) return null;
+    return {
+      teks: teks || null,
+      media: mediaList,
+      updatedAt: Date.now(),
+      updatedBy,
+    };
+  }
+
+  function getPrimaryAttachmentForBukti(bukti?: KlaimBukti | null): TelegramAttachmentOption | null {
+    if (!bukti?.media?.length) return null;
+    const first = bukti.media[0];
+    const safePath = getSafeBuktiFilePath(first.fileName);
+    if (!safePath || !fs.existsSync(safePath)) return null;
+    return {
+      kind: first.kind,
+      filePath: safePath,
+      originalName: first.originalName,
+      mimeType: first.mimeType,
+    };
+  }
+
+  async function notifyUsersApprovedKlaim(
+    db: ReturnType<typeof getDb>,
+    klaim: KlaimItem,
+    opts: {
+      sisaPoinClaimant?: number;
+      notifSemuaUser?: boolean;
+      kirimKeGrup?: boolean;
+      grupId?: number | null;
+      isProofUpdate?: boolean;
+    },
+  ): Promise<number> {
+    const claimant = findBotUserByIdentifier(klaim.chat_id || klaim.backup_id || klaim.username);
+    const attachment = getPrimaryAttachmentForBukti(klaim.bukti);
+    const buktiLines: string[] = [];
+    if (klaim.bukti?.teks) {
+      buktiLines.push(`📝 <b>Catatan/Bukti:</b> ${escapeTelegramHtml(klaim.bukti.teks)}`);
+    }
+    if (klaim.bukti?.media?.length) {
+      buktiLines.push(
+        `📎 <b>Lampiran (${klaim.bukti.media.length}):</b> ${klaim.bukti.media
+          .map((m) => escapeTelegramHtml(m.originalName))
+          .join(", ")}`,
+      );
+    }
+    const buktiSection = buktiLines.length ? `\n\n${buktiLines.join("\n")}` : "";
+
+    let totalNotified = 0;
+
+    if (claimant) {
+      const claimantText = opts.isProofUpdate
+        ? `📎 <b>Bukti Klaim Hadiah Diperbarui</b>\n🎁 <b>Hadiah:</b> ${escapeTelegramHtml(klaim.hadiah_nama)}\n👤 <b>Admin:</b> @${escapeTelegramHtml(klaim.diproseOleh || "-")}${buktiSection}`
+        : `✅ <b>Klaim Hadiah Disetujui!</b>\n🎁 ${escapeTelegramHtml(klaim.hadiah_nama)}` +
+          (opts.sisaPoinClaimant !== undefined ? `\n💰 Sisa poin: <b>${opts.sisaPoinClaimant}</b>` : "") +
+          `${buktiSection}\n\nHubungi admin untuk informasi pengambilan hadiah.`;
+
+      await dispatchTelegramMessage({
+        chatId: claimant.id,
+        targetLabel: claimant.username ? `@${claimant.username}` : `${klaim.nama} (${ensureFallbackIdentity(claimant)})`,
+        type: "klaim",
+        text: claimantText,
+        attachment,
+        userId: claimant.id,
+      });
+      totalNotified++;
+    }
+
+    if (opts.notifSemuaUser !== false) {
+      const claimantHandle = claimant?.username
+        ? `@${claimant.username}`
+        : klaim.username && !isFallbackHandle(klaim.username)
+          ? `@${klaim.username}`
+          : "";
+      const recipientDisplay = `${escapeTelegramHtml(klaim.nama)}${claimantHandle ? ` (${escapeTelegramHtml(claimantHandle)})` : ""}`;
+      const broadcastUserText = opts.isProofUpdate
+        ? `📎 <b>Update Bukti Klaim Hadiah</b>\n👤 <b>Penerima:</b> ${recipientDisplay}\n🎁 <b>Hadiah:</b> ${escapeTelegramHtml(klaim.hadiah_nama)}${buktiSection}`
+        : `🎉 <b>Info Klaim Hadiah</b>\n\nHadiah <b>${escapeTelegramHtml(klaim.hadiah_nama)}</b> telah diklaim dan disetujui untuk <b>${recipientDisplay}</b>! 🏆` +
+          `\n📅 Diproses oleh: @${escapeTelegramHtml(klaim.diproseOleh || "-")}${buktiSection}\n\n` +
+          `<i>Terus kumpulkan poin untuk menukarkan hadiah menarik lainnya!</i>`;
+
+      for (const u of db.users) {
+        if (claimant && u.id === claimant.id) continue;
+        if (!u.id || u.id < 1000000) continue;
+        await dispatchTelegramMessage({
+          chatId: u.id,
+          targetLabel: u.username ? `@${u.username}` : `${getUserDisplayName(u)} (${ensureFallbackIdentity(u)})`,
+          type: "klaim",
+          text: broadcastUserText,
+          attachment,
+          userId: u.id,
+          skipErrorLog: true,
+        });
+        totalNotified++;
+      }
+    }
+
+    if (opts.kirimKeGrup && opts.grupId) {
+      const grp = db.groups.find((g) => g.id === Number(opts.grupId));
+      if (grp) {
+        const groupText =
+          `🎉 <b>PENGUMUMAN KLAIM HADIAH</b> 🎉\n\n` +
+          `Hadiah <b>${escapeTelegramHtml(klaim.hadiah_nama)}</b> resmi diklaim oleh <b>${escapeTelegramHtml(klaim.nama)}</b>!` +
+          `${buktiSection}`;
+        await dispatchTelegramMessage({
+          chatId: grp.id,
+          targetLabel: grp.title,
+          type: "klaim",
+          text: groupText,
+          attachment,
+        });
+      }
+    }
+
+    return totalNotified;
+  }
+
+  router.post("/klaim/upload-bukti", (req: AuthedRequest, res) => {
+    const { fileName, dataBase64 } = req.body || {};
+    const rawOriginal = String(fileName || "").trim();
+    const rawB64 = String(dataBase64 || "").trim();
+    if (!rawOriginal || !rawB64) {
+      return res.status(400).json({ ok: false, message: "Nama file dan isi file wajib dikirim." });
+    }
+
+    const ext = path.extname(rawOriginal).toLowerCase();
+    const spec = ALLOWED_KLAIM_EXTENSIONS[ext];
+    if (!spec) {
+      return res.status(400).json({
+        ok: false,
+        message: `Format file ${ext || "(tanpa ekstensi)"} tidak diizinkan. Gunakan gambar (JPG/PNG/WEBP/GIF), video (MP4/MOV/WEBM), atau dokumen (PDF/Office/ZIP/TXT).`,
+      });
+    }
+
+    const cleanedB64 = rawB64.replace(/^data:[^;]+;base64,/, "");
+    let buf: Buffer;
+    try {
+      buf = Buffer.from(cleanedB64, "base64");
+    } catch {
+      return res.status(400).json({ ok: false, message: "Encoding file tidak valid." });
+    }
+    if (!buf.length) {
+      return res.status(400).json({ ok: false, message: "File kosong tidak dapat diunggah." });
+    }
+    if (buf.length > MAX_KLAIM_UPLOAD_BYTES) {
+      return res.status(400).json({ ok: false, message: "Ukuran file maksimal 20 MB." });
+    }
+
+    fs.mkdirSync(KLAIM_UPLOAD_DIR, { recursive: true });
+    const storedName = `${Date.now()}_${crypto.randomBytes(6).toString("hex")}${ext}`;
+    const targetPath = getSafeBuktiFilePath(storedName);
+    if (!targetPath) {
+      return res.status(400).json({ ok: false, message: "Nama file penyimpanan tidak valid." });
+    }
+    fs.writeFileSync(targetPath, buf);
+
+    const safeOriginal = path.basename(rawOriginal).replace(/[\r\n"/\\]/g, "_").slice(0, 120) || storedName;
+    const media: KlaimBuktiMedia = {
+      id: `bkt_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`,
+      kind: spec.kind,
+      fileName: storedName,
+      originalName: safeOriginal,
+      mimeType: spec.mime,
+      size: buf.length,
+      url: `/api/klaim/bukti-file/${encodeURIComponent(storedName)}`,
+      uploadedAt: Date.now(),
+    };
+
+    res.json({ ok: true, media });
+  });
+
+  router.get("/klaim/bukti-file/:fileName", (req, res) => {
+    const fileName = String(req.params.fileName || "").trim();
+    const safePath = getSafeBuktiFilePath(fileName);
+    if (!safePath || !fs.existsSync(safePath)) {
+      return res.status(404).json({ ok: false, message: "File bukti klaim tidak ditemukan." });
+    }
+    const ext = path.extname(fileName).toLowerCase();
+    const spec = ALLOWED_KLAIM_EXTENSIONS[ext];
+    if (!spec) {
+      return res.status(403).json({ ok: false, message: "Tipe file tidak diizinkan." });
+    }
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Content-Type", spec.mime);
+    const isInlineSafe = spec.kind === "image" || spec.kind === "video" || ext === ".pdf";
+    res.setHeader(
+      "Content-Disposition",
+      `${isInlineSafe ? "inline" : "attachment"}; filename="${fileName}"`,
+    );
+    fs.createReadStream(safePath).pipe(res);
+  });
+
+  router.get("/klaim/feed", (_req, res) => {
+    const db = getDb();
+    const approved = [...db.klaim]
+      .filter((k) => k.status === "disetujui")
+      .sort((a, b) => (b.diproseAt || b.at) - (a.diproseAt || a.at))
+      .slice(0, 30);
+    res.json({ ok: true, items: approved });
+  });
+
   router.get("/klaim", (_req, res) => {
     const db = getDb();
     res.json({
       ok: true,
       pending: db.klaim.filter((k) => k.status === "pending"),
       riwayat: [...db.klaim].sort((a, b) => b.at - a.at).slice(0, 50),
+      groups: db.groups,
     });
   });
 
@@ -1902,6 +2473,11 @@ export function createApiRouter() {
       return res.status(400).json({ ok: false, message: "Poin santri tidak mencukupi." });
     }
 
+    const sanitizedBukti = sanitizeKlaimBuktiInput(req.body?.bukti, req.adminUser!.username);
+    const notifSemuaUser = req.body?.notifSemuaUser !== false;
+    const kirimKeGrup = Boolean(req.body?.kirimKeGrup);
+    const grupId = req.body?.grupId ? Number(req.body.grupId) : null;
+
     poinEntry.total_poin -= klaim.poin;
     poinEntry.riwayat.push({
       id: `pt_${Date.now()}`,
@@ -1913,20 +2489,51 @@ export function createApiRouter() {
     klaim.status = "disetujui";
     klaim.diproseOleh = req.adminUser!.username;
     klaim.diproseAt = Date.now();
+    if (sanitizedBukti) {
+      klaim.bukti = sanitizedBukti;
+    }
+
+    const notifiedUsersCount = await notifyUsersApprovedKlaim(db, klaim, {
+      sisaPoinClaimant: poinEntry.total_poin,
+      notifSemuaUser,
+      kirimKeGrup,
+      grupId,
+    });
+    klaim.notifiedUsersCount = notifiedUsersCount;
     saveDb();
 
-    writeLog("KLAIM_SETUJU", `@${req.adminUser!.username} menyetujui ${klaim.hadiah_nama} untuk ${klaim.username}`);
-    const user = findBotUserByIdentifier(klaim.chat_id || klaim.backup_id || klaim.username);
-    if (user) {
-      await dispatchTelegramMessage({
-        chatId: user.id,
-        targetLabel: user.username ? `@${user.username}` : `${klaim.nama} (${ensureFallbackIdentity(user)})`,
-        type: "klaim",
-        text: `✅ <b>Klaim Hadiah Disetujui!</b>\n🎁 ${klaim.hadiah_nama}\n💰 Sisa poin: <b>${poinEntry.total_poin}</b>\n\nHubungi admin untuk pengambilan hadiah.`,
-        userId: user.id,
-      });
+    writeLog(
+      "KLAIM_SETUJU",
+      `@${req.adminUser!.username} menyetujui ${klaim.hadiah_nama} untuk ${klaim.nama} (${notifiedUsersCount} notif user${sanitizedBukti ? ", dengan bukti" : ""})`,
+    );
+    res.json({ ok: true, sisaPoin: poinEntry.total_poin, notifiedUsersCount, klaim });
+  });
+
+  router.post("/klaim/:id/bukti", async (req: AuthedRequest, res) => {
+    const db = getDb();
+    const klaim = db.klaim.find((k) => k.id === req.params.id);
+    if (!klaim) return res.status(404).json({ ok: false, message: "Klaim tidak ditemukan." });
+    if (klaim.status !== "disetujui") {
+      return res.status(400).json({ ok: false, message: "Bukti hanya dapat ditambahkan pada klaim yang sudah disetujui." });
     }
-    res.json({ ok: true, sisaPoin: poinEntry.total_poin });
+
+    const sanitizedBukti = sanitizeKlaimBuktiInput(req.body?.bukti, req.adminUser!.username);
+    klaim.bukti = sanitizedBukti;
+
+    let notifiedUsersCount = klaim.notifiedUsersCount || 0;
+    if (req.body?.kirimNotifUpdate) {
+      notifiedUsersCount = await notifyUsersApprovedKlaim(db, klaim, {
+        notifSemuaUser: req.body?.notifSemuaUser !== false,
+        kirimKeGrup: Boolean(req.body?.kirimKeGrup),
+        grupId: req.body?.grupId ? Number(req.body.grupId) : null,
+        isProofUpdate: true,
+      });
+      klaim.notifiedUsersCount = notifiedUsersCount;
+    }
+
+    saveDb();
+    writeLog("KLAIM_BUKTI", `@${req.adminUser!.username} memperbarui bukti klaim ${klaim.hadiah_nama} (${klaim.nama})`);
+    res.json({ ok: true, klaim, notifiedUsersCount });
   });
 
   router.post("/klaim/:id/tolak", async (req: AuthedRequest, res) => {

@@ -1,6 +1,14 @@
+import fs from "fs";
 import { recordError } from "./errorLogger";
 import { getDb, saveDb } from "./store";
 import type { TelegramOutboxButton, TelegramOutboxMessage } from "./types";
+
+export interface TelegramAttachmentOption {
+  kind: "image" | "video" | "file";
+  filePath: string;
+  originalName: string;
+  mimeType: string;
+}
 
 interface DispatchOptions {
   chatId: number | string;
@@ -8,6 +16,7 @@ interface DispatchOptions {
   type: TelegramOutboxMessage["type"];
   text: string;
   photoBase64?: string | null;
+  attachment?: TelegramAttachmentOption | null;
   replyMarkup?: {
     inline_keyboard: TelegramOutboxButton[][];
   };
@@ -44,9 +53,56 @@ export async function dispatchTelegramMessage(opts: DispatchOptions): Promise<{ 
   let deliveredViaBotApi = false;
   let errorMsg: string | undefined;
 
+  const hasValidAttachment = Boolean(opts.attachment && opts.attachment.filePath && fs.existsSync(opts.attachment.filePath));
+
   if (isLiveTelegramConfigured()) {
     try {
-      if (opts.photoBase64) {
+      if (hasValidAttachment && opts.attachment) {
+        const att = opts.attachment;
+        const buf = fs.readFileSync(att.filePath);
+        const form = new FormData();
+        form.append("chat_id", String(opts.chatId));
+        const rawText = opts.text || "";
+        const needsSeparateText = rawText.length > 1000;
+        if (!needsSeparateText && rawText) {
+          form.append("caption", rawText);
+          form.append("parse_mode", "HTML");
+        } else if (needsSeparateText) {
+          form.append("caption", `Lampiran bukti: ${att.originalName}`);
+        }
+        if (opts.replyMarkup && !needsSeparateText) {
+          form.append("reply_markup", JSON.stringify(opts.replyMarkup));
+        }
+        const endpoint =
+          att.kind === "image" ? "sendPhoto" : att.kind === "video" ? "sendVideo" : "sendDocument";
+        const fieldName = att.kind === "image" ? "photo" : att.kind === "video" ? "video" : "document";
+        form.append(fieldName, new Blob([buf], { type: att.mimeType || "application/octet-stream" }), att.originalName);
+
+        const res = await fetch(`https://api.telegram.org/bot${token}/${endpoint}`, {
+          method: "POST",
+          body: form,
+        });
+        const json = (await res.json()) as { ok: boolean; description?: string };
+        deliveredViaBotApi = Boolean(json.ok);
+        if (!json.ok) {
+          errorMsg = json.description || `Telegram ${endpoint} error`;
+        } else if (needsSeparateText && rawText) {
+          const textRes = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              chat_id: opts.chatId,
+              text: rawText,
+              parse_mode: "HTML",
+              ...(opts.replyMarkup ? { reply_markup: opts.replyMarkup } : {}),
+            }),
+          });
+          const textJson = (await textRes.json()) as { ok: boolean; description?: string };
+          if (!textJson.ok) {
+            errorMsg = textJson.description || "Telegram sendMessage follow-up error";
+          }
+        }
+      } else if (opts.photoBase64) {
         const cleanB64 = opts.photoBase64.replace(/^data:image\/\w+;base64,/, "");
         const buf = Buffer.from(cleanB64, "base64");
         const form = new FormData();
@@ -105,7 +161,9 @@ export async function dispatchTelegramMessage(opts: DispatchOptions): Promise<{ 
     targetLabel: opts.targetLabel,
     type: opts.type,
     text: opts.text,
-    hasPhoto: Boolean(opts.photoBase64),
+    hasPhoto: Boolean(opts.photoBase64) || opts.attachment?.kind === "image",
+    attachmentName: hasValidAttachment && opts.attachment ? opts.attachment.originalName : undefined,
+    attachmentKind: hasValidAttachment && opts.attachment ? opts.attachment.kind : undefined,
     buttons: flatButtons?.length ? flatButtons : undefined,
     userId: opts.userId,
     deliveredViaBotApi,

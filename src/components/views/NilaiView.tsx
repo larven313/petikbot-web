@@ -8,6 +8,7 @@ import {
   RefreshCw,
   SlidersHorizontal,
   Trash2,
+  Trophy,
   Upload,
   Users,
 } from "lucide-react";
@@ -17,6 +18,7 @@ import { SELF_ROW_CLASS, SelfMark } from "../SelfMark";
 import { Modal } from "../Modal";
 import { CsvImportModal } from "../CsvImportModal";
 import { GoogleSheetSyncModal } from "../GoogleSheetSyncModal";
+import { Top3RewardModal } from "../Top3RewardModal";
 import type { BobotNilaiMatkul, MatkulNilai, NilaiSheetSource, SantriNilai, SessionUser } from "../../types";
 
 function scoreToHuruf(avg: number | null): string {
@@ -196,6 +198,7 @@ export function NilaiView({ currentUser, onToast, refreshTick, readOnly = false 
     kosongSebagaiNol: boolean;
   } | null>(null);
   const [savingBobot, setSavingBobot] = useState(false);
+  const [top3ModalOpen, setTop3ModalOpen] = useState(false);
 
   async function loadData(focusTarget?: { matkul?: string; kelasKey?: string }) {
     setLoading(true);
@@ -992,14 +995,24 @@ export function NilaiView({ currentUser, onToast, refreshTick, readOnly = false 
                 <span>{activeSheet ? "Atur Live Sheet" : "Live Spreadsheet"}</span>
               </button>
               {activeMatkulName && (
-                <button
-                  type="button"
-                  onClick={openBobotModal}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
-                >
-                  <SlidersHorizontal className="h-3.5 w-3.5" />
-                  <span>Atur Rumus & Bobot</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={openBobotModal}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
+                  >
+                    <SlidersHorizontal className="h-3.5 w-3.5" />
+                    <span>Atur Rumus &amp; Bobot</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTop3ModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-300 dark:hover:bg-amber-950 whitespace-nowrap shrink-0"
+                  >
+                    <Trophy className="h-3.5 w-3.5" />
+                    <span>Beri Poin Top 3</span>
+                  </button>
+                </>
               )}
               <button
                 type="button"
@@ -2188,6 +2201,15 @@ export function NilaiView({ currentUser, onToast, refreshTick, readOnly = false 
           );
         })()}
       </Modal>
+
+      <Top3RewardModal
+        open={top3ModalOpen}
+        onClose={() => setTop3ModalOpen(false)}
+        onToast={onToast}
+        onSuccess={() => loadData({ matkul: activeMatkulName, kelasKey: activeKelasKey })}
+        initialMatkul={activeMatkulName}
+        initialKelasKey={activeKelasKey}
+      />
     </div>
   );
 }

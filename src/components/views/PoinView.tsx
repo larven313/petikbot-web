@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { Crosshair, Plus, Minus } from "lucide-react";
+import { Crosshair, Plus, Minus, Trophy } from "lucide-react";
 import { apiFetch, formatDateWib } from "../../lib/api";
 import { isCurrentUserRecord, isSelfUsername, scrollToMarkedElement } from "../../lib/identity";
 import { SELF_ROW_CLASS, SelfMark } from "../SelfMark";
 import { Modal } from "../Modal";
+import { Top3RewardModal } from "../Top3RewardModal";
 import type { PoinSantri, SantriOption, SessionUser } from "../../types";
 
 interface PoinViewProps {
@@ -23,6 +24,7 @@ export function PoinView({ currentUser, onToast, refreshTick, readOnly = false }
   const [alasan, setAlasan] = useState("");
   const [logs, setLogs] = useState<string[]>([]);
   const [historySantri, setHistorySantri] = useState<PoinSantri | null>(null);
+  const [top3ModalOpen, setTop3ModalOpen] = useState(false);
   const [loading, setLoading] = useState(true);
 
   async function loadData() {
@@ -145,18 +147,28 @@ export function PoinView({ currentUser, onToast, refreshTick, readOnly = false }
             <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               Kelola Poin Santri
             </h2>
-            <select
-              value={notifMode}
-              onChange={(e) => handleChangeNotifMode(e.target.value)}
-              aria-label="Mode notifikasi poin"
-              className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700 focus:border-emerald-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300"
-            >
-              {notifModes.map((m) => (
-                <option key={m} value={m}>
-                  Notif: {m}
-                </option>
-              ))}
-            </select>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setTop3ModalOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-300 dark:hover:bg-amber-950 whitespace-nowrap shrink-0"
+              >
+                <Trophy className="h-3.5 w-3.5" />
+                <span>Apresiasi Top 3 Matkul</span>
+              </button>
+              <select
+                value={notifMode}
+                onChange={(e) => handleChangeNotifMode(e.target.value)}
+                aria-label="Mode notifikasi poin"
+                className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700 focus:border-emerald-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300"
+              >
+                {notifModes.map((m) => (
+                  <option key={m} value={m}>
+                    Notif: {m}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           <div className="mb-3 flex flex-wrap items-center gap-1.5">
@@ -420,6 +432,13 @@ export function PoinView({ currentUser, onToast, refreshTick, readOnly = false }
           </div>
         )}
       </Modal>
+
+      <Top3RewardModal
+        open={top3ModalOpen}
+        onClose={() => setTop3ModalOpen(false)}
+        onToast={onToast}
+        onSuccess={loadData}
+      />
     </div>
   );
 }

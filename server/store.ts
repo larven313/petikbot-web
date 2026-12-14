@@ -679,13 +679,15 @@ function loadFromNativeFiles(): BotDatabase {
     }
   }
 
-  // 13. web_state.json (logs, outbox, settings, nilaiSheetSources)
+  // 13. web_state.json (logs, outbox, settings, nilaiSheetSources, top3TemplateHistory, top3AwardsLog)
   const webStateFile = path.join(DATA_DIR, "web_state.json");
   const webState = safeReadJson<{
     logs?: string[];
     outbox?: TelegramOutboxMessage[];
     settings?: BotSettings;
     nilaiSheetSources?: NilaiSheetSource[];
+    top3TemplateHistory?: Record<string, string[]>;
+    top3AwardsLog?: BotDatabase["top3AwardsLog"];
   }>(webStateFile, {});
 
   return {
@@ -709,6 +711,11 @@ function loadFromNativeFiles(): BotDatabase {
     outbox: Array.isArray(webState.outbox) ? webState.outbox : [],
     settings: webState.settings || { dailyUsernameReminderEnabled: true },
     nilaiSheetSources: Array.isArray(webState.nilaiSheetSources) ? webState.nilaiSheetSources : [],
+    top3TemplateHistory:
+      webState.top3TemplateHistory && typeof webState.top3TemplateHistory === "object"
+        ? webState.top3TemplateHistory
+        : {},
+    top3AwardsLog: Array.isArray(webState.top3AwardsLog) ? webState.top3AwardsLog : [],
   };
 }
 
@@ -807,6 +814,8 @@ function saveToNativeFiles(db: BotDatabase): void {
     outbox: db.outbox,
     settings: db.settings || { dailyUsernameReminderEnabled: true },
     nilaiSheetSources: db.nilaiSheetSources || [],
+    top3TemplateHistory: db.top3TemplateHistory || {},
+    top3AwardsLog: db.top3AwardsLog || [],
   });
 }
 
@@ -835,6 +844,8 @@ function createFallbackSeed(): BotDatabase {
     outbox: [],
     settings: { dailyUsernameReminderEnabled: true },
     nilaiSheetSources: [],
+    top3TemplateHistory: {},
+    top3AwardsLog: [],
   };
 }
 
@@ -846,6 +857,14 @@ export function normalizeDatabase(db: BotDatabase): BotDatabase {
   }
   if (!Array.isArray(db.nilaiSheetSources)) {
     db.nilaiSheetSources = [];
+    dirty = true;
+  }
+  if (!db.top3TemplateHistory || typeof db.top3TemplateHistory !== "object") {
+    db.top3TemplateHistory = {};
+    dirty = true;
+  }
+  if (!Array.isArray(db.top3AwardsLog)) {
+    db.top3AwardsLog = [];
     dirty = true;
   }
 

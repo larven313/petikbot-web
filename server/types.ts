@@ -151,6 +151,24 @@ export interface HadiahItem {
   aktif: boolean;
 }
 
+export interface KlaimBuktiMedia {
+  id: string;
+  kind: "image" | "video" | "file";
+  fileName: string;
+  originalName: string;
+  mimeType: string;
+  size: number;
+  url: string;
+  uploadedAt: number;
+}
+
+export interface KlaimBukti {
+  teks?: string | null;
+  media: KlaimBuktiMedia[];
+  updatedAt: number;
+  updatedBy: string;
+}
+
 export interface KlaimItem {
   id: string;
   username: string;
@@ -165,6 +183,37 @@ export interface KlaimItem {
   diproseOleh?: string | null;
   diproseAt?: number | null;
   catatan?: string | null;
+  bukti?: KlaimBukti | null;
+  notifiedUsersCount?: number;
+}
+
+export interface Top3AwardWinner {
+  rank: 1 | 2 | 3;
+  key: string;
+  nama: string;
+  username?: string | null;
+  backup_id?: string | null;
+  chat_id?: number | null;
+  no_induk?: string | null;
+  kelas?: string | null;
+  rataRata?: number | null;
+  huruf?: string | null;
+  poin: number;
+  alasan: string;
+}
+
+export interface Top3AwardRecord {
+  id: string;
+  matkul: string;
+  kelasKey: string;
+  groupId: number;
+  groupTitle: string;
+  templateId: string;
+  pesan: string;
+  winners: Top3AwardWinner[];
+  sentBy: string;
+  sentAt: number;
+  deliveredViaBotApi: boolean;
 }
 
 export type PresensiStatus = "hadir" | "terlambat" | "izin" | "alpha";
@@ -333,6 +382,8 @@ export interface TelegramOutboxMessage {
   type: "otp" | "notif" | "broadcast" | "antrian" | "klaim" | "ajar" | "username_reminder" | "system";
   text: string;
   hasPhoto?: boolean;
+  attachmentName?: string;
+  attachmentKind?: "image" | "video" | "file";
   buttons?: TelegramOutboxButton[];
   userId?: number;
   deliveredViaBotApi: boolean;
@@ -365,6 +416,8 @@ export interface BotDatabase {
   outbox: TelegramOutboxMessage[];
   settings?: BotSettings;
   nilaiSheetSources?: NilaiSheetSource[];
+  top3TemplateHistory?: Record<string, string[]>;
+  top3AwardsLog?: Top3AwardRecord[];
 }
 
 export interface ErrorAiDiagnosis {
