@@ -56,7 +56,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { id: "nilai", label: "Nilai & Matkulku", icon: BookOpen },
       { id: "poin", label: "Poin & Leaderboard", icon: Trophy },
-      { id: "klaim", label: "Klaim & Hadiah", icon: Gift, staffOnly: true },
+      { id: "klaim", label: "Klaim & Hadiah", icon: Gift },
     ],
   },
   {

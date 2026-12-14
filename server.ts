@@ -26,6 +26,7 @@ import {
 } from "./server/usernameReminder";
 import { recordError, registerAdminChatIdResolver } from "./server/errorLogger";
 import { runScheduledSheetSyncs } from "./server/sheetSyncRunner";
+import { handleTelegramKlaimCallback, handleTelegramKlaimTextReply } from "./server/klaimSkenario";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || process.env.WEB_PORT) || 3000;
@@ -182,13 +183,17 @@ async function startServer() {
 
     const update = req.body || {};
     try {
-      if (update.message?.from && typeof update.message.text === "string" && update.message.text.startsWith("/start")) {
-        await registerOrSyncTelegramUser({
-          id: Number(update.message.from.id),
-          first_name: String(update.message.from.first_name || "Santri"),
-          last_name: update.message.from.last_name,
-          username: update.message.from.username,
-        });
+      if (update.message?.from && typeof update.message.text === "string") {
+        if (update.message.text.startsWith("/start")) {
+          await registerOrSyncTelegramUser({
+            id: Number(update.message.from.id),
+            first_name: String(update.message.from.first_name || "Santri"),
+            last_name: update.message.from.last_name,
+            username: update.message.from.username,
+          });
+        } else {
+          await handleTelegramKlaimTextReply(Number(update.message.from.id), update.message.text);
+        }
       }
 
       if (update.callback_query) {
@@ -197,7 +202,12 @@ async function startServer() {
         const from = cq.from || {};
         const targetId = Number(data.split(":")[1] || from.id);
 
-        if (data.startsWith("uname_dismiss:")) {
+        if (data.startsWith("ks:") || data.startsWith("kc:")) {
+          const resKlaim = await handleTelegramKlaimCallback(data, Number(from.id));
+          if (resKlaim.handled) {
+            await answerTelegramCallbackQuery(cq.id, resKlaim.answerText);
+          }
+        } else if (data.startsWith("uname_dismiss:")) {
           await dismissUsernameReminder(targetId, "telegram_button");
           await answerTelegramCallbackQuery(cq.id, "Notifikasi harian dihentikan.");
         } else if (data.startsWith("uname_check:")) {

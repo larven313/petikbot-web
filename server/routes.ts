@@ -54,6 +54,7 @@ import {
 } from "./usernameReminder";
 import type {
   BobotNilaiMatkul,
+  HadiahSkenario,
   KlaimBukti,
   KlaimBuktiMedia,
   KlaimItem,
@@ -64,6 +65,12 @@ import type {
   SantriNilai,
   Top3AwardWinner,
 } from "./types";
+import {
+  formatSkenarioText,
+  sanitizeHadiahSkenarioList,
+  sanitizeKlaimSkenarioInput,
+  sendSkenarioPromptToSantri,
+} from "./klaimSkenario";
 import {
   TOP3_ANNOUNCEMENT_TEMPLATES,
   escapeTelegramHtml,
@@ -879,6 +886,107 @@ function buildSandboxPersonalStats(
   };
 }
 
+function normalizeIdentityText(raw?: string | null): string {
+  return String(raw || "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function cleanIdentityHandle(raw?: string | null): string {
+  return String(raw || "").replace(/^@/, "").trim().toLowerCase();
+}
+
+function doesSantriNilaiBelongToUser(
+  s: SantriNilai,
+  user: NonNullable<AuthedRequest["adminUser"]>,
+  botUser?: ReturnType<typeof findBotUserByIdentifier>,
+): boolean {
+  const selfChatId = user.userId || botUser?.id || null;
+  if (selfChatId && s.chat_id && s.chat_id === selfChatId) return true;
+
+  const candidateNoInduks = new Set<string>();
+  if (user.noInduk) candidateNoInduks.add(user.noInduk.trim().toLowerCase());
+  if (botUser?.no_induk) candidateNoInduks.add(botUser.no_induk.trim().toLowerCase());
+  const recordNoInduk = (s.no_induk || "").trim().toLowerCase();
+  if (recordNoInduk && candidateNoInduks.has(recordNoInduk)) return true;
+
+  const selfHandles = new Set<string>();
+  for (const h of [user.username, user.backupId, botUser?.username, botUser?.backup_id]) {
+    const cleaned = cleanIdentityHandle(h);
+    if (cleaned) selfHandles.add(cleaned);
+  }
+  if (user.userId) {
+    selfHandles.add(`ptk_${user.userId}`);
+    selfHandles.add(`user_${user.userId}`);
+  }
+  const sUser = cleanIdentityHandle(s.username);
+  const sBackup = cleanIdentityHandle(s.backup_id);
+  if (sUser && selfHandles.has(sUser)) return true;
+  if (sBackup && selfHandles.has(sBackup)) return true;
+
+  const selfName = normalizeIdentityText(
+    botUser ? getUserDisplayName(botUser) : user.displayName,
+  );
+  const recordName = normalizeIdentityText(s.nama);
+  if (selfName && recordName && selfName === recordName) {
+    if (candidateNoInduks.size > 0 && recordNoInduk && !candidateNoInduks.has(recordNoInduk)) {
+      return false;
+    }
+    const primarySelfHandle = cleanIdentityHandle(user.username);
+    if (primarySelfHandle && sUser && sUser !== primarySelfHandle && !selfHandles.has(sUser)) {
+      return false;
+    }
+    return true;
+  }
+
+  return false;
+}
+
+function buildSandboxNilaiList(
+  db: ReturnType<typeof getDb>,
+  user: NonNullable<AuthedRequest["adminUser"]>,
+) {
+  const sourceMatkuls = db.nilai.length
+    ? db.nilai.slice(0, 3)
+    : [{ matkul: "Pengelolaan Database", dosen: "Dosen PeTIK", kelas: [], ujian_labels: undefined, bobot_nilai: undefined }];
+
+  return sourceMatkuls.map((m, idx) => {
+    const kelasKey = Object.keys((m.kelas || [])[0] || { ppw: [] })[0] || "ppw";
+    const baseScores = idx === 0 ? [92, 88, 90, 85] : idx === 1 ? [80, 76, 84, 72] : [86, 82, 88, 79];
+    const nilaiPertemuan: SantriNilai["nilai_pertemuan"] = {};
+    baseScores.forEach((score, i) => {
+      nilaiPertemuan[String(i + 1)] = {
+        nilai: score,
+        komentar: i === 0 ? "Contoh catatan sandbox (simulasi)" : "",
+      };
+    });
+    const avg = +(baseScores.reduce((a, b) => a + b, 0) / baseScores.length).toFixed(1);
+    const selfRow: SantriNilai = {
+      no: 1,
+      no_induk: user.noInduk || "SANDBOX-001",
+      nama: `${user.displayName} (Sandbox)`,
+      username: cleanIdentityHandle(user.username) || "santri_sandbox",
+      backup_id: user.backupId || null,
+      chat_id: user.userId || null,
+      nilai_pertemuan: nilaiPertemuan,
+      ujian: { uts_quiz: idx === 0 ? 89 : 82 },
+      uts_quiz: idx === 0 ? 89 : 82,
+      "rata-rata": avg,
+      huruf: scoreToLetter(avg),
+      peringkat: idx + 3,
+    };
+    return {
+      matkul: m.matkul,
+      dosen: m.dosen || "Dosen PeTIK",
+      jumlah_pertemuan: 4,
+      ujian_labels: { uts_quiz: "UTS Quiz" },
+      bobot_nilai: m.bobot_nilai,
+      kelas: [{ [kelasKey]: [selfRow] }],
+    };
+  });
+}
+
 export function createApiRouter() {
   const router = express.Router();
 
@@ -888,6 +996,7 @@ export function createApiRouter() {
     "/poin",
     "/hadiah",
     "/klaim/feed",
+    "/klaim/santri",
     "/kelompok",
     "/assesmen",
     "/jadwal",
@@ -906,7 +1015,17 @@ export function createApiRouter() {
 
   router.use((req: AuthedRequest, res, next) => {
     if (!req.adminUser?.isSantri) return next();
-    if (req.method === "POST" && req.path === "/errors/report-client") return next();
+    if (
+      req.method === "POST" &&
+      (req.path === "/errors/report-client" ||
+        req.path === "/klaim/ajukan" ||
+        /^\/klaim\/[^/]+\/batalkan$/.test(req.path))
+    ) {
+      return next();
+    }
+    if (req.method === "PUT" && /^\/klaim\/[^/]+\/skenario-saya$/.test(req.path)) {
+      return next();
+    }
     if (req.method === "GET" && (SANTRI_ALLOWED_GET.has(req.path) || req.path.startsWith("/klaim/bukti-file/"))) {
       return next();
     }
@@ -988,7 +1107,13 @@ export function createApiRouter() {
         ? requestedMatkul
         : defaultMatkul;
 
-    const matkulChampions = db.nilai.map((m) => {
+    const botUserForSantri = user.isSantri
+      ? findBotUserByIdentifier(user.noInduk || user.username)
+      : undefined;
+
+    const matkulChampions = user.isSantri
+      ? []
+      : db.nilai.map((m) => {
       const allSantri: Array<{ s: SantriNilai; kelas: string }> = [];
       for (const ko of m.kelas || []) {
         for (const [kKey, arr] of Object.entries(ko)) {
@@ -1057,13 +1182,9 @@ export function createApiRouter() {
               const filled = Object.values(s.nilai_pertemuan || {}).filter(
                 (v) => v?.nilai !== null && v?.nilai !== undefined,
               ).length;
-              const isSelf = Boolean(
-                user.isSantri &&
-                  ((user.noInduk && s.no_induk === user.noInduk) ||
-                    (s.username && s.username.toLowerCase() === uname) ||
-                    (s.backup_id && s.backup_id.toLowerCase() === uname) ||
-                    (user.userId && s.chat_id === user.userId)),
-              );
+              const isSelf = user.isSantri
+                ? doesSantriNilaiBelongToUser(s, user, botUserForSantri)
+                : false;
               const cur = aggMap.get(idKey) || {
                 nama: s.nama,
                 no_induk: s.no_induk,
@@ -1118,13 +1239,9 @@ export function createApiRouter() {
             const filled = Object.values(s.nilai_pertemuan || {}).filter(
               (v) => v?.nilai !== null && v?.nilai !== undefined,
             ).length;
-            const isSelf = Boolean(
-              user.isSantri &&
-                ((user.noInduk && s.no_induk === user.noInduk) ||
-                  (s.username && s.username.toLowerCase() === uname) ||
-                  (s.backup_id && s.backup_id.toLowerCase() === uname) ||
-                  (user.userId && s.chat_id === user.userId)),
-            );
+            const isSelf = user.isSantri
+              ? doesSantriNilaiBelongToUser(s, user, botUserForSantri)
+              : false;
             rows.push({
               rank: 0,
               nama: s.nama,
@@ -1144,6 +1261,10 @@ export function createApiRouter() {
       topStudents = rows
         .sort((a, b) => b.rataRata - a.rataRata || b.nilaiTerisi - a.nilaiTerisi)
         .map((row, idx) => ({ ...row, rank: idx + 1 }));
+    }
+
+    if (user.isSantri) {
+      topStudents = topStudents.filter((row) => row.isSelf);
     }
 
     const santriDirectory = !user.isSantri
@@ -1185,7 +1306,7 @@ export function createApiRouter() {
         kota: db.users.filter((u) => u.city).length,
       },
       groups: db.groups.length,
-      matkulStats,
+      matkulStats: user.isSantri ? [] : matkulStats,
       pendingKlaim: db.klaim.filter((k) => k.status === "pending").length,
       ajarTerbuka: db.ajar.filter((a) => a.status === "menunggu_konfirmasi" || a.status === "menunggu_keputusan").length,
       presensiAktif: db.presensi.find((p) => !p.ditutup) || null,
@@ -1196,8 +1317,8 @@ export function createApiRouter() {
       scoreBoard: {
         selectedMatkul,
         defaultMatkul,
-        taughtMatkuls,
-        availableMatkuls,
+        taughtMatkuls: user.isSantri ? [] : taughtMatkuls,
+        availableMatkuls: user.isSantri ? [] : availableMatkuls,
         matkulChampions,
         topStudents,
       },
@@ -1234,9 +1355,63 @@ export function createApiRouter() {
 
   /* ── 2. AKADEMIK, NILAI & MATKULKU ── */
   router.get("/nilai", (req: AuthedRequest, res) => {
-    syncNilaiUsernamesFromUsers({ save: true });
+    const user = req.adminUser!;
+    if (!user.isPreviewMode && !user.isTesterSandbox) {
+      syncNilaiUsernamesFromUsers({ save: true });
+    }
     const db = getDb();
-    const uname = req.adminUser!.username.toLowerCase();
+    const uname = user.username.toLowerCase();
+
+    if (user.isSantri) {
+      const botUser = findBotUserByIdentifier(user.noInduk || user.username);
+      let santriData = db.nilai
+        .map((m) => {
+          const filteredKelas: Record<string, SantriNilai[]>[] = [];
+          for (const ko of m.kelas || []) {
+            for (const [kKey, arr] of Object.entries(ko)) {
+              if (!Array.isArray(arr)) continue;
+              const mine = arr.filter((s) => doesSantriNilaiBelongToUser(s, user, botUser));
+              if (mine.length > 0) {
+                filteredKelas.push({ [kKey]: mine });
+              }
+            }
+          }
+          if (filteredKelas.length === 0) return null;
+          return {
+            matkul: m.matkul,
+            dosen: m.dosen,
+            jumlah_pertemuan: m.jumlah_pertemuan,
+            ujian_labels: m.ujian_labels,
+            bobot_nilai: m.bobot_nilai,
+            kelas: filteredKelas,
+          };
+        })
+        .filter((x): x is NonNullable<typeof x> => x !== null);
+
+      const isSandboxSession =
+        user.isTesterSandbox || (user.isPreviewMode && user.previewTargetKey === "sandbox");
+      if (santriData.length === 0 && isSandboxSession) {
+        santriData = buildSandboxNilaiList(db, user);
+      }
+
+      const kelasTersedia = [
+        ...new Set(
+          santriData.flatMap((m) =>
+            m.kelas.flatMap((ko) => Object.keys(ko).filter((k) => Array.isArray(ko[k]) && ko[k].length > 0)),
+          ),
+        ),
+      ];
+
+      return res.json({
+        ok: true,
+        data: santriData,
+        kelasTersedia,
+        matkulAmpu: [],
+        semuaMapel: [],
+        santriSelfOnly: true,
+      });
+    }
+
     const kelasTersedia = [...new Set(["ppw", "ppm", "psj", ...getKelasTersedia()])];
     res.json({
       ok: true,
@@ -1244,6 +1419,7 @@ export function createApiRouter() {
       kelasTersedia,
       matkulAmpu: db.matkulAmpu[uname] || [],
       semuaMapel: getAllMapelCatalog(db),
+      santriSelfOnly: false,
     });
   });
 
@@ -2294,12 +2470,16 @@ export function createApiRouter() {
     }
     const buktiSection = buktiLines.length ? `\n\n${buktiLines.join("\n")}` : "";
 
+    const skenarioLine = klaim.skenario
+      ? `\n🎯 <b>Metode/Skenario:</b> ${escapeTelegramHtml(formatSkenarioText(klaim.skenario))}`
+      : "";
+
     let totalNotified = 0;
 
     if (claimant) {
       const claimantText = opts.isProofUpdate
-        ? `📎 <b>Bukti Klaim Hadiah Diperbarui</b>\n🎁 <b>Hadiah:</b> ${escapeTelegramHtml(klaim.hadiah_nama)}\n👤 <b>Admin:</b> @${escapeTelegramHtml(klaim.diproseOleh || "-")}${buktiSection}`
-        : `✅ <b>Klaim Hadiah Disetujui!</b>\n🎁 ${escapeTelegramHtml(klaim.hadiah_nama)}` +
+        ? `📎 <b>Bukti Klaim Hadiah Diperbarui</b>\n🎁 <b>Hadiah:</b> ${escapeTelegramHtml(klaim.hadiah_nama)}${skenarioLine}\n👤 <b>Admin:</b> @${escapeTelegramHtml(klaim.diproseOleh || "-")}${buktiSection}`
+        : `✅ <b>Klaim Hadiah Disetujui!</b>\n🎁 ${escapeTelegramHtml(klaim.hadiah_nama)}${skenarioLine}` +
           (opts.sisaPoinClaimant !== undefined ? `\n💰 Sisa poin: <b>${opts.sisaPoinClaimant}</b>` : "") +
           `${buktiSection}\n\nHubungi admin untuk informasi pengambilan hadiah.`;
 
@@ -2322,8 +2502,8 @@ export function createApiRouter() {
           : "";
       const recipientDisplay = `${escapeTelegramHtml(klaim.nama)}${claimantHandle ? ` (${escapeTelegramHtml(claimantHandle)})` : ""}`;
       const broadcastUserText = opts.isProofUpdate
-        ? `📎 <b>Update Bukti Klaim Hadiah</b>\n👤 <b>Penerima:</b> ${recipientDisplay}\n🎁 <b>Hadiah:</b> ${escapeTelegramHtml(klaim.hadiah_nama)}${buktiSection}`
-        : `🎉 <b>Info Klaim Hadiah</b>\n\nHadiah <b>${escapeTelegramHtml(klaim.hadiah_nama)}</b> telah diklaim dan disetujui untuk <b>${recipientDisplay}</b>! 🏆` +
+        ? `📎 <b>Update Bukti Klaim Hadiah</b>\n👤 <b>Penerima:</b> ${recipientDisplay}\n🎁 <b>Hadiah:</b> ${escapeTelegramHtml(klaim.hadiah_nama)}${skenarioLine}${buktiSection}`
+        : `🎉 <b>Info Klaim Hadiah</b>\n\nHadiah <b>${escapeTelegramHtml(klaim.hadiah_nama)}</b> telah diklaim dan disetujui untuk <b>${recipientDisplay}</b>! 🏆${skenarioLine}` +
           `\n📅 Diproses oleh: @${escapeTelegramHtml(klaim.diproseOleh || "-")}${buktiSection}\n\n` +
           `<i>Terus kumpulkan poin untuk menukarkan hadiah menarik lainnya!</i>`;
 
@@ -2348,7 +2528,7 @@ export function createApiRouter() {
       if (grp) {
         const groupText =
           `🎉 <b>PENGUMUMAN KLAIM HADIAH</b> 🎉\n\n` +
-          `Hadiah <b>${escapeTelegramHtml(klaim.hadiah_nama)}</b> resmi diklaim oleh <b>${escapeTelegramHtml(klaim.nama)}</b>!` +
+          `Hadiah <b>${escapeTelegramHtml(klaim.hadiah_nama)}</b> resmi diklaim oleh <b>${escapeTelegramHtml(klaim.nama)}</b>!${skenarioLine}` +
           `${buktiSection}`;
         await dispatchTelegramMessage({
           chatId: grp.id,
@@ -2438,6 +2618,69 @@ export function createApiRouter() {
     fs.createReadStream(safePath).pipe(res);
   });
 
+  function findPoinForSessionUser(db: ReturnType<typeof getDb>, user: NonNullable<AuthedRequest["adminUser"]>) {
+    const clean = user.username.replace(/^@/, "").toLowerCase();
+    let resolvedNoInduk = user.noInduk || null;
+    const botUser =
+      db.users.find(
+        (u) =>
+          (user.userId && u.id === user.userId) ||
+          (u.username && u.username.toLowerCase() === clean) ||
+          (u.backup_id && u.backup_id.toLowerCase() === clean),
+      ) || null;
+    if (!resolvedNoInduk && botUser?.no_induk) {
+      resolvedNoInduk = botUser.no_induk;
+    }
+    if (!resolvedNoInduk) {
+      for (const m of db.nilai) {
+        for (const ko of m.kelas || []) {
+          for (const arr of Object.values(ko)) {
+            if (!Array.isArray(arr)) continue;
+            const s = arr.find(
+              (x) =>
+                (x.username && x.username.toLowerCase() === clean) ||
+                (x.backup_id && x.backup_id.toLowerCase() === clean) ||
+                (user.userId && x.chat_id === user.userId),
+            );
+            if (s?.no_induk) {
+              resolvedNoInduk = s.no_induk;
+              break;
+            }
+          }
+          if (resolvedNoInduk) break;
+        }
+        if (resolvedNoInduk) break;
+      }
+    }
+
+    return db.poin.find(
+      (p) =>
+        (resolvedNoInduk && p.no_induk && p.no_induk.toLowerCase() === resolvedNoInduk.toLowerCase()) ||
+        (user.userId && p.chat_id === user.userId) ||
+        (user.backupId && p.backup_id && p.backup_id.toLowerCase() === user.backupId.toLowerCase()) ||
+        (p.username && p.username.toLowerCase() === clean) ||
+        (p.backup_id && p.backup_id.toLowerCase() === clean) ||
+        (botUser?.username && p.username.toLowerCase() === botUser.username.toLowerCase()),
+    );
+  }
+
+  function doesKlaimBelongToUser(
+    k: KlaimItem,
+    user: NonNullable<AuthedRequest["adminUser"]>,
+    poinEntry?: ReturnType<typeof findPoinForSessionUser>,
+  ): boolean {
+    const clean = user.username.replace(/^@/, "").toLowerCase();
+    if (user.userId && k.chat_id === user.userId) return true;
+    if (user.backupId && k.backup_id && k.backup_id.toLowerCase() === user.backupId.toLowerCase()) return true;
+    if (k.username && k.username.toLowerCase() === clean) return true;
+    if (poinEntry) {
+      if (poinEntry.chat_id && k.chat_id === poinEntry.chat_id) return true;
+      if (poinEntry.backup_id && k.backup_id && k.backup_id.toLowerCase() === poinEntry.backup_id.toLowerCase()) return true;
+      if (poinEntry.username && k.username.toLowerCase() === poinEntry.username.toLowerCase()) return true;
+    }
+    return false;
+  }
+
   router.get("/klaim/feed", (_req, res) => {
     const db = getDb();
     const approved = [...db.klaim]
@@ -2447,6 +2690,244 @@ export function createApiRouter() {
     res.json({ ok: true, items: approved });
   });
 
+  router.get("/klaim/santri", (req: AuthedRequest, res) => {
+    const db = getDb();
+    const user = req.adminUser!;
+    const poinEntry = user.isTesterSandbox ? undefined : findPoinForSessionUser(db, user);
+    const myPoin = user.isTesterSandbox ? 120 : (poinEntry?.total_poin ?? 0);
+
+    const riwayatSaya = user.isTesterSandbox
+      ? []
+      : db.klaim
+          .filter((k) => doesKlaimBelongToUser(k, user, poinEntry))
+          .sort((a, b) => b.at - a.at)
+          .slice(0, 30);
+
+    const poinPending = riwayatSaya
+      .filter((k) => k.status === "pending")
+      .reduce((acc, k) => acc + (Number(k.poin) || 0), 0);
+    const poinTersedia = Math.max(0, myPoin - poinPending);
+
+    const giftScenariosById: Record<string, HadiahSkenario[]> = {};
+    for (const h of db.hadiah) {
+      if (h.skenario && h.skenario.length > 0) {
+        giftScenariosById[h.id] = h.skenario;
+      }
+    }
+
+    const activeHadiah = db.hadiah
+      .filter((h) => h.aktif)
+      .map((h) => {
+        const usedByGift = db.klaim.filter(
+          (k) => k.hadiah_id === h.id && (k.status === "pending" || k.status === "disetujui"),
+        );
+        const klaimGlobalCount = usedByGift.length;
+        const klaimSayaCount = user.isTesterSandbox
+          ? 0
+          : usedByGift.filter((k) => doesKlaimBelongToUser(k, user, poinEntry)).length;
+
+        const maxForMe = h.batas_tipe === "per_santri" ? h.batas : Number.MAX_SAFE_INTEGER;
+        const maxGlobal = h.batas_tipe === "global" ? h.batas : (h.batas_global ?? Number.MAX_SAFE_INTEGER);
+        const sisaPerSantri = Math.max(0, maxForMe - klaimSayaCount);
+        const sisaGlobal = Math.max(0, maxGlobal - klaimGlobalCount);
+        const sisaKuota = Math.min(sisaPerSantri, sisaGlobal);
+
+        return {
+          ...h,
+          klaimSayaCount,
+          klaimGlobalCount,
+          sisaKuota: Number.isFinite(sisaKuota) ? sisaKuota : null,
+        };
+      });
+
+    res.json({
+      ok: true,
+      myPoin,
+      poinPending,
+      poinTersedia,
+      hadiah: activeHadiah,
+      riwayatSaya,
+      giftScenariosById,
+    });
+  });
+
+  router.post("/klaim/ajukan", async (req: AuthedRequest, res) => {
+    const db = getDb();
+    const user = req.adminUser!;
+    const hadiahId = String(req.body?.hadiah_id || "").trim();
+    if (!hadiahId) {
+      return res.status(400).json({ ok: false, message: "Pilih hadiah yang ingin diklaim." });
+    }
+    const hadiah = db.hadiah.find((h) => h.id === hadiahId);
+    if (!hadiah || !hadiah.aktif) {
+      return res.status(404).json({ ok: false, message: "Hadiah tidak ditemukan atau sedang nonaktif." });
+    }
+
+    const poinEntry = findPoinForSessionUser(db, user);
+    if (!poinEntry) {
+      return res.status(400).json({ ok: false, message: "Akun poin Anda belum tercatat di sistem." });
+    }
+    if (poinEntry.total_poin < hadiah.poin) {
+      return res.status(400).json({
+        ok: false,
+        message: `Poin belum mencukupi (${poinEntry.total_poin} / ${hadiah.poin} poin).`,
+      });
+    }
+
+    const myPendingTotal = db.klaim
+      .filter((k) => k.status === "pending" && doesKlaimBelongToUser(k, user, poinEntry))
+      .reduce((acc, k) => acc + (Number(k.poin) || 0), 0);
+    const poinTersedia = Math.max(0, poinEntry.total_poin - myPendingTotal);
+    if (poinTersedia < hadiah.poin) {
+      return res.status(400).json({
+        ok: false,
+        message: `Sisa poin tersedia (${poinTersedia} poin) belum cukup karena ${myPendingTotal} poin sedang digunakan pada pengajuan klaim yang masih menunggu persetujuan.`,
+      });
+    }
+
+    const usedByGift = db.klaim.filter(
+      (k) => k.hadiah_id === hadiah.id && (k.status === "pending" || k.status === "disetujui"),
+    );
+    const klaimGlobalCount = usedByGift.length;
+    const klaimSayaCount = usedByGift.filter((k) => doesKlaimBelongToUser(k, user, poinEntry)).length;
+
+    if (hadiah.batas_tipe === "per_santri" && klaimSayaCount >= hadiah.batas) {
+      return res.status(400).json({
+        ok: false,
+        message: `Anda sudah mencapai batas maksimal klaim untuk "${hadiah.nama}" (${hadiah.batas}x).`,
+      });
+    }
+    if (hadiah.batas_tipe === "global" && klaimGlobalCount >= hadiah.batas) {
+      return res.status(400).json({
+        ok: false,
+        message: `Kuota hadiah "${hadiah.nama}" sudah habis.`,
+      });
+    }
+    if (hadiah.batas_global && klaimGlobalCount >= hadiah.batas_global) {
+      return res.status(400).json({
+        ok: false,
+        message: `Kuota global hadiah "${hadiah.nama}" sudah penuh.`,
+      });
+    }
+
+    const skenarioResult = sanitizeKlaimSkenarioInput(req.body?.skenario, hadiah, "web_santri", true);
+    if (!skenarioResult.ok) {
+      return res.status(400).json({ ok: false, message: skenarioResult.message });
+    }
+
+    const botUser = findBotUserByIdentifier(
+      user.userId || poinEntry.chat_id || user.backupId || poinEntry.backup_id || poinEntry.username,
+    );
+    const newKlaim: KlaimItem = {
+      id: `kl_${Date.now()}_${crypto.randomBytes(2).toString("hex")}`,
+      username: poinEntry.username || user.username,
+      backup_id: poinEntry.backup_id || user.backupId || null,
+      chat_id: poinEntry.chat_id || botUser?.id || user.userId || null,
+      nama: poinEntry.nama || user.displayName,
+      hadiah_id: hadiah.id,
+      hadiah_nama: hadiah.nama,
+      poin: hadiah.poin,
+      status: "pending",
+      at: Date.now(),
+      ...(skenarioResult.value ? { skenario: skenarioResult.value } : {}),
+    };
+
+    db.klaim.push(newKlaim);
+    saveDb();
+    const skText = skenarioResult.value ? ` [${formatSkenarioText(skenarioResult.value)}]` : "";
+    writeLog("KLAIM_AJUKAN", `${newKlaim.nama} mengajukan klaim ${hadiah.nama} (${hadiah.poin} poin)${skText}`);
+
+    if (newKlaim.chat_id && newKlaim.chat_id >= 1000000) {
+      await dispatchTelegramMessage({
+        chatId: newKlaim.chat_id,
+        targetLabel: newKlaim.username ? `@${newKlaim.username}` : newKlaim.nama,
+        type: "klaim",
+        text:
+          `📝 <b>Pengajuan Klaim Dikirim</b>\n` +
+          `🎁 <b>Hadiah:</b> ${escapeTelegramHtml(hadiah.nama)} (${hadiah.poin} poin)` +
+          (skenarioResult.value
+            ? `\n🎯 <b>Metode/Skenario:</b> ${escapeTelegramHtml(formatSkenarioText(skenarioResult.value))}`
+            : "") +
+          `\n\nMenunggu persetujuan admin.`,
+        userId: newKlaim.chat_id,
+        skipErrorLog: true,
+      });
+    }
+
+    const superAdmins = db.admins.filter((a) => a.level === "superadmin");
+    for (const adm of superAdmins) {
+      const admUser = findBotUserByIdentifier(adm.username);
+      if (!admUser || admUser.id < 1000000) continue;
+      await dispatchTelegramMessage({
+        chatId: admUser.id,
+        targetLabel: `@${adm.username}`,
+        type: "klaim",
+        text:
+          `🎁 <b>Pengajuan Klaim Hadiah Baru</b>\n\n` +
+          `👤 <b>Santri:</b> ${escapeTelegramHtml(newKlaim.nama)} (@${escapeTelegramHtml(newKlaim.username)})\n` +
+          `🎁 <b>Hadiah:</b> ${escapeTelegramHtml(hadiah.nama)} (${hadiah.poin} poin)` +
+          (skenarioResult.value
+            ? `\n🎯 <b>Metode/Skenario:</b> ${escapeTelegramHtml(formatSkenarioText(skenarioResult.value))}`
+            : "") +
+          `\n\nBuka Portal Web → Klaim & Hadiah untuk memproses.`,
+        userId: admUser.id,
+        skipErrorLog: true,
+      });
+    }
+
+    res.json({ ok: true, klaim: newKlaim });
+  });
+
+  router.post("/klaim/:id/batalkan", (req: AuthedRequest, res) => {
+    const db = getDb();
+    const user = req.adminUser!;
+    const idx = db.klaim.findIndex((k) => k.id === req.params.id);
+    if (idx === -1) return res.status(404).json({ ok: false, message: "Data klaim tidak ditemukan." });
+
+    const klaim = db.klaim[idx];
+    const poinEntry = findPoinForSessionUser(db, user);
+    if (!doesKlaimBelongToUser(klaim, user, poinEntry)) {
+      return res.status(403).json({ ok: false, message: "Anda tidak memiliki akses untuk membatalkan klaim ini." });
+    }
+    if (klaim.status !== "pending") {
+      return res.status(400).json({ ok: false, message: "Klaim yang sudah diproses tidak dapat dibatalkan." });
+    }
+
+    const [removed] = db.klaim.splice(idx, 1);
+    saveDb();
+    writeLog("KLAIM_BATAL", `${removed.nama} membatalkan pengajuan klaim ${removed.hadiah_nama}`);
+    res.json({ ok: true });
+  });
+
+  router.put("/klaim/:id/skenario-saya", (req: AuthedRequest, res) => {
+    const db = getDb();
+    const user = req.adminUser!;
+    const klaim = db.klaim.find((k) => k.id === req.params.id);
+    if (!klaim) return res.status(404).json({ ok: false, message: "Data klaim tidak ditemukan." });
+
+    const poinEntry = findPoinForSessionUser(db, user);
+    if (!doesKlaimBelongToUser(klaim, user, poinEntry)) {
+      return res.status(403).json({ ok: false, message: "Anda tidak memiliki akses untuk mengubah klaim ini." });
+    }
+    if (klaim.status !== "pending") {
+      return res.status(400).json({ ok: false, message: "Metode klaim tidak dapat diubah setelah diproses admin." });
+    }
+
+    const hadiah = db.hadiah.find((h) => h.id === klaim.hadiah_id);
+    const skResult = sanitizeKlaimSkenarioInput(req.body?.skenario, hadiah, "web_santri", true);
+    if (!skResult.ok) {
+      return res.status(400).json({ ok: false, message: skResult.message });
+    }
+
+    klaim.skenario = skResult.value;
+    saveDb();
+    writeLog(
+      "KLAIM_SKENARIO",
+      `${klaim.nama} memperbarui metode klaim ${klaim.hadiah_nama}: ${skResult.value ? formatSkenarioText(skResult.value) : "-"}`,
+    );
+    res.json({ ok: true, klaim });
+  });
+
   router.get("/klaim", (_req, res) => {
     const db = getDb();
     res.json({
@@ -2454,6 +2935,7 @@ export function createApiRouter() {
       pending: db.klaim.filter((k) => k.status === "pending"),
       riwayat: [...db.klaim].sort((a, b) => b.at - a.at).slice(0, 50),
       groups: db.groups,
+      hadiah: db.hadiah,
     });
   });
 
@@ -2473,6 +2955,19 @@ export function createApiRouter() {
       return res.status(400).json({ ok: false, message: "Poin santri tidak mencukupi." });
     }
 
+    if (req.body?.skenario !== undefined) {
+      const hadiah = db.hadiah.find((h) => h.id === klaim.hadiah_id);
+      const skResult = sanitizeKlaimSkenarioInput(req.body.skenario, hadiah, req.adminUser!.username, false);
+      if (!skResult.ok) {
+        return res.status(400).json({ ok: false, message: skResult.message });
+      }
+      if (skResult.value) {
+        klaim.skenario = skResult.value;
+      } else if (req.body.skenario === null) {
+        klaim.skenario = null;
+      }
+    }
+
     const sanitizedBukti = sanitizeKlaimBuktiInput(req.body?.bukti, req.adminUser!.username);
     const notifSemuaUser = req.body?.notifSemuaUser !== false;
     const kirimKeGrup = Boolean(req.body?.kirimKeGrup);
@@ -2482,7 +2977,7 @@ export function createApiRouter() {
     poinEntry.riwayat.push({
       id: `pt_${Date.now()}`,
       poin: -klaim.poin,
-      alasan: `Klaim hadiah: ${klaim.hadiah_nama}`,
+      alasan: `Klaim hadiah: ${klaim.hadiah_nama}${klaim.skenario ? ` (${formatSkenarioText(klaim.skenario)})` : ""}`,
       dari: req.adminUser!.username,
       at: Date.now(),
     });
@@ -2507,6 +3002,46 @@ export function createApiRouter() {
       `@${req.adminUser!.username} menyetujui ${klaim.hadiah_nama} untuk ${klaim.nama} (${notifiedUsersCount} notif user${sanitizedBukti ? ", dengan bukti" : ""})`,
     );
     res.json({ ok: true, sisaPoin: poinEntry.total_poin, notifiedUsersCount, klaim });
+  });
+
+  router.post("/klaim/:id/skenario", (req: AuthedRequest, res) => {
+    const db = getDb();
+    const klaim = db.klaim.find((k) => k.id === req.params.id);
+    if (!klaim) return res.status(404).json({ ok: false, message: "Klaim tidak ditemukan." });
+    const hadiah = db.hadiah.find((h) => h.id === klaim.hadiah_id);
+    const skResult = sanitizeKlaimSkenarioInput(req.body?.skenario, hadiah, req.adminUser!.username, false);
+    if (!skResult.ok) {
+      return res.status(400).json({ ok: false, message: skResult.message });
+    }
+    klaim.skenario = skResult.value;
+    saveDb();
+    writeLog(
+      "KLAIM_SKENARIO",
+      `@${req.adminUser!.username} mencatat skenario klaim ${klaim.hadiah_nama} (${klaim.nama}): ${skResult.value ? formatSkenarioText(skResult.value) : "dihapus"}`,
+    );
+    res.json({ ok: true, klaim });
+  });
+
+  router.post("/klaim/:id/tanya-skenario", async (req: AuthedRequest, res) => {
+    const db = getDb();
+    const klaim = db.klaim.find((k) => k.id === req.params.id);
+    if (!klaim) return res.status(404).json({ ok: false, message: "Klaim tidak ditemukan." });
+    if (klaim.status !== "pending") {
+      return res.status(400).json({ ok: false, message: "Klaim sudah diproses." });
+    }
+    const hadiah = db.hadiah.find((h) => h.id === klaim.hadiah_id);
+    if (!hadiah || !hadiah.skenario?.length) {
+      return res.status(400).json({ ok: false, message: "Hadiah ini tidak memiliki daftar skenario." });
+    }
+    const result = await sendSkenarioPromptToSantri(klaim, hadiah);
+    if (!result.ok) {
+      return res.status(400).json({ ok: false, message: result.message });
+    }
+    writeLog(
+      "KLAIM_TANYA_SKENARIO",
+      `@${req.adminUser!.username} mengirim pilihan skenario ${klaim.hadiah_nama} ke ${klaim.nama}`,
+    );
+    res.json({ ok: true, viaBotApi: result.viaBotApi });
   });
 
   router.post("/klaim/:id/bukti", async (req: AuthedRequest, res) => {
@@ -2568,12 +3103,13 @@ export function createApiRouter() {
   });
 
   router.post("/hadiah", requireSuperAdmin, (req: AuthedRequest, res) => {
-    const { nama, deskripsi, poin, batas_tipe, batas, batas_global } = req.body || {};
+    const { nama, deskripsi, poin, batas_tipe, batas, batas_global, skenario } = req.body || {};
     const numPoin = parseInt(poin, 10);
     const numBatas = parseInt(batas, 10) || 1;
     if (!nama || isNaN(numPoin) || numPoin <= 0) {
       return res.status(400).json({ ok: false, message: "Nama hadiah dan poin > 0 wajib diisi." });
     }
+    const cleanSkenario: HadiahSkenario[] = sanitizeHadiahSkenarioList(skenario);
     const db = getDb();
     const item = {
       id: `h_${Date.now()}`,
@@ -2584,10 +3120,58 @@ export function createApiRouter() {
       batas: numBatas,
       batas_global: batas_global ? parseInt(batas_global, 10) : null,
       aktif: true,
+      ...(cleanSkenario.length > 0 ? { skenario: cleanSkenario } : {}),
     };
     db.hadiah.push(item);
     saveDb();
-    writeLog("HADIAH_TAMBAH", `@${req.adminUser!.username} menambah hadiah ${item.nama} (${item.poin} poin)`);
+    writeLog(
+      "HADIAH_TAMBAH",
+      `@${req.adminUser!.username} menambah hadiah ${item.nama} (${item.poin} poin${cleanSkenario.length ? `, ${cleanSkenario.length} skenario` : ""})`,
+    );
+    res.json({ ok: true, hadiah: item });
+  });
+
+  router.put("/hadiah/:id", requireSuperAdmin, (req: AuthedRequest, res) => {
+    const db = getDb();
+    const item = db.hadiah.find((h) => h.id === req.params.id);
+    if (!item) return res.status(404).json({ ok: false, message: "Hadiah tidak ditemukan." });
+
+    const { nama, deskripsi, poin, batas_tipe, batas, batas_global, skenario } = req.body || {};
+    if (nama !== undefined) {
+      const cleanNama = String(nama).trim();
+      if (!cleanNama) return res.status(400).json({ ok: false, message: "Nama hadiah wajib diisi." });
+      item.nama = cleanNama;
+    }
+    if (deskripsi !== undefined) {
+      item.deskripsi = String(deskripsi || "").trim();
+    }
+    if (poin !== undefined) {
+      const numPoin = parseInt(poin, 10);
+      if (isNaN(numPoin) || numPoin <= 0) {
+        return res.status(400).json({ ok: false, message: "Poin harus lebih dari 0." });
+      }
+      item.poin = numPoin;
+    }
+    if (batas_tipe !== undefined) {
+      item.batas_tipe = batas_tipe === "global" ? "global" : "per_santri";
+    }
+    if (batas !== undefined) {
+      item.batas = parseInt(batas, 10) || 1;
+    }
+    if (batas_global !== undefined) {
+      item.batas_global = batas_global ? parseInt(batas_global, 10) : null;
+    }
+    if (skenario !== undefined) {
+      const cleanSkenario = sanitizeHadiahSkenarioList(skenario);
+      if (cleanSkenario.length > 0) {
+        item.skenario = cleanSkenario;
+      } else {
+        delete item.skenario;
+      }
+    }
+
+    saveDb();
+    writeLog("HADIAH_EDIT", `@${req.adminUser!.username} memperbarui hadiah ${item.nama}`);
     res.json({ ok: true, hadiah: item });
   });
 

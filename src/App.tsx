@@ -35,7 +35,6 @@ const TAB_TITLES: Record<TabId, string> = {
 
 const STAFF_ONLY_TABS = new Set<TabId>([
   "ai-agent",
-  "klaim",
   "presensi",
   "ajar",
   "broadcast",
@@ -379,12 +378,14 @@ export default function App() {
                 onToast={addToast}
                 refreshTick={refreshTick}
                 readOnly={user.isSantri}
+                onNavigateTab={setActiveTab}
               />
             )}
-            {effectiveTab === "klaim" && !user.isSantri && (
+            {effectiveTab === "klaim" && (
               <KlaimHadiahView
                 currentUser={user}
                 isSuperAdmin={user.isSuperAdmin}
+                readOnly={user.isSantri}
                 onToast={addToast}
                 refreshTick={refreshTick}
               />

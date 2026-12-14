@@ -216,7 +216,17 @@ export function OverviewView({ user, onToast, refreshTick, onNavigateTab }: Over
           </div>
 
           <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Total Poin &amp; Peringkat</div>
+            <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+              <span>Total Poin &amp; Peringkat</span>
+              <button
+                type="button"
+                onClick={() => onNavigateTab("klaim")}
+                className="inline-flex items-center gap-1 font-medium text-emerald-700 hover:underline dark:text-emerald-400 whitespace-nowrap shrink-0"
+              >
+                <span>Klaim Hadiah</span>
+                <ArrowUpRight className="h-3 w-3" />
+              </button>
+            </div>
             <div className="mt-1.5 font-mono text-2xl font-bold text-slate-900 tabular-nums dark:text-slate-100">
               {pStats.santri.totalPoin}
             </div>
@@ -333,16 +343,14 @@ export function OverviewView({ user, onToast, refreshTick, onNavigateTab }: Over
                     <span>Tandai Dibaca</span>
                   </button>
                 )}
-                {!user.isSantri && (
-                  <button
-                    type="button"
-                    onClick={() => onNavigateTab("klaim")}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 hover:underline dark:text-emerald-400 whitespace-nowrap shrink-0"
-                  >
-                    <span>Kelola Klaim</span>
-                    <ArrowUpRight className="h-3.5 w-3.5" />
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab("klaim")}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 hover:underline dark:text-emerald-400 whitespace-nowrap shrink-0"
+                >
+                  <span>{user.isSantri ? "Katalog & Klaim" : "Kelola Klaim"}</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </button>
               </div>
             </div>
 
@@ -379,6 +387,17 @@ export function OverviewView({ user, onToast, refreshTick, onNavigateTab }: Over
                         {k.diproseOleh ? ` · oleh @${k.diproseOleh}` : ""}
                       </span>
                     </div>
+
+                    {k.skenario && (
+                      <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                        Metode:{" "}
+                        <span className="font-medium text-slate-700 dark:text-slate-300">
+                          {[k.skenario.skenario_nama, k.skenario.opsi_lanjutan, k.skenario.detail_input]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
+                      </div>
+                    )}
 
                     {k.bukti?.teks && (
                       <p className="mt-1.5 whitespace-pre-line text-slate-600 dark:text-slate-300">
@@ -441,7 +460,7 @@ export function OverviewView({ user, onToast, refreshTick, onNavigateTab }: Over
       })()}
 
       {/* 2. Role-Aware Leaderboards: Poin Leaderboard + Highest Scores */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div className={user.isSantri ? "grid grid-cols-1 gap-6" : "grid grid-cols-1 gap-6 lg:grid-cols-2"}>
         {/* 2A. Leaderboard Poin Keaktifan (Visible for Admin, Dosen, and Santri/User) */}
         <section className="flex flex-col rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
@@ -535,8 +554,9 @@ export function OverviewView({ user, onToast, refreshTick, onNavigateTab }: Over
           </div>
         </section>
 
-        {/* 2B. Nilai Tertinggi (Admin: Keseluruhan default, Dosen: Matkul ampu default & bisa ganti) */}
-        <section className="flex flex-col rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+        {/* 2B. Nilai Tertinggi (Admin: Keseluruhan default, Dosen: Matkul ampu default & bisa ganti; disembunyikan untuk Santri) */}
+        {!user.isSantri && (
+          <section className="flex flex-col rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
             <div className="flex items-center gap-2.5">
               <Award className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
@@ -683,7 +703,8 @@ export function OverviewView({ user, onToast, refreshTick, onNavigateTab }: Over
               </div>
             </div>
           )}
-        </section>
+          </section>
+        )}
       </div>
 
       {/* 3. Santri Strength & Weakness Score Analytics ("Bagusnya di mana & Jeleknya di mana") */}

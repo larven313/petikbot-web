@@ -140,6 +140,16 @@ export interface PoinSantri {
 
 export type NotifMode = "user_dan_grup" | "user_saja" | "grup_saja" | "tidak";
 
+export interface HadiahSkenario {
+  id: string;
+  nama: string;
+  deskripsi?: string;
+  opsi_lanjutan?: string[];
+  butuh_input?: boolean;
+  label_input?: string;
+  placeholder_input?: string;
+}
+
 export interface HadiahItem {
   id: string;
   nama: string;
@@ -149,6 +159,7 @@ export interface HadiahItem {
   batas: number;
   batas_global?: number | null;
   aktif: boolean;
+  skenario?: HadiahSkenario[];
 }
 
 export interface KlaimBuktiMedia {
@@ -169,6 +180,15 @@ export interface KlaimBukti {
   updatedBy: string;
 }
 
+export interface KlaimSkenarioDipilih {
+  skenario_id: string;
+  skenario_nama: string;
+  opsi_lanjutan?: string | null;
+  detail_input?: string | null;
+  diisiOleh?: string;
+  diisiAt?: number;
+}
+
 export interface KlaimItem {
   id: string;
   username: string;
@@ -183,6 +203,7 @@ export interface KlaimItem {
   diproseOleh?: string | null;
   diproseAt?: number | null;
   catatan?: string | null;
+  skenario?: KlaimSkenarioDipilih | null;
   bukti?: KlaimBukti | null;
   notifiedUsersCount?: number;
 }

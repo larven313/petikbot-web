@@ -1,20 +1,21 @@
 import { useEffect, useState } from "react";
-import { Crosshair, Plus, Minus, Trophy } from "lucide-react";
+import { ArrowUpRight, Crosshair, Gift, Plus, Minus, Trophy } from "lucide-react";
 import { apiFetch, formatDateWib } from "../../lib/api";
 import { isCurrentUserRecord, isSelfUsername, scrollToMarkedElement } from "../../lib/identity";
 import { SELF_ROW_CLASS, SelfMark } from "../SelfMark";
 import { Modal } from "../Modal";
 import { Top3RewardModal } from "../Top3RewardModal";
-import type { PoinSantri, SantriOption, SessionUser } from "../../types";
+import type { PoinSantri, SantriOption, SessionUser, TabId } from "../../types";
 
 interface PoinViewProps {
   currentUser: SessionUser;
   onToast: (msg: string, type?: "ok" | "err") => void;
   refreshTick: number;
   readOnly?: boolean;
+  onNavigateTab?: (tab: TabId) => void;
 }
 
-export function PoinView({ currentUser, onToast, refreshTick, readOnly = false }: PoinViewProps) {
+export function PoinView({ currentUser, onToast, refreshTick, readOnly = false, onNavigateTab }: PoinViewProps) {
   const [leaderboard, setLeaderboard] = useState<PoinSantri[]>([]);
   const [daftarSantri, setDaftarSantri] = useState<SantriOption[]>([]);
   const [selectedUsernames, setSelectedUsernames] = useState<string[]>([]);
@@ -289,16 +290,29 @@ export function PoinView({ currentUser, onToast, refreshTick, readOnly = false }
                 Klik baris santri untuk melihat rincian riwayat transaksi poin
               </p>
             </div>
-            {leaderboard.some((s) => isCurrentUserRecord(currentUser, s)) && (
-              <button
-                type="button"
-                onClick={() => scrollToMarkedElement("poin-self-row")}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100 dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-300 dark:hover:bg-emerald-950 whitespace-nowrap shrink-0"
-              >
-                <Crosshair className="h-3.5 w-3.5" />
-                <span>Ke Peringkat Saya</span>
-              </button>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {readOnly && onNavigateTab && (
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab("klaim")}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 whitespace-nowrap shrink-0"
+                >
+                  <Gift className="h-3.5 w-3.5" />
+                  <span>Tukar Poin / Klaim Hadiah</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </button>
+              )}
+              {leaderboard.some((s) => isCurrentUserRecord(currentUser, s)) && (
+                <button
+                  type="button"
+                  onClick={() => scrollToMarkedElement("poin-self-row")}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100 dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-300 dark:hover:bg-emerald-950 whitespace-nowrap shrink-0"
+                >
+                  <Crosshair className="h-3.5 w-3.5" />
+                  <span>Ke Peringkat Saya</span>
+                </button>
+              )}
+            </div>
           </div>
           <div className="max-h-96 overflow-y-auto">
             <table className="w-full text-left text-xs">

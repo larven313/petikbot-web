@@ -134,6 +134,7 @@ export function NilaiView({ currentUser, onToast, refreshTick, readOnly = false 
   const [ampu, setAmpu] = useState<string[]>([]);
   const [semuaMapel, setSemuaMapel] = useState<string[]>([]);
   const [addMapel, setAddMapel] = useState("");
+  const [serverSelfOnly, setServerSelfOnly] = useState(false);
   const [loading, setLoading] = useState(true);
   const [initializingRoster, setInitializingRoster] = useState(false);
   const [syncingUsernames, setSyncingUsernames] = useState(false);
@@ -209,8 +210,10 @@ export function NilaiView({ currentUser, onToast, refreshTick, readOnly = false 
         kelasTersedia?: string[];
         matkulAmpu?: string[];
         semuaMapel?: string[];
+        santriSelfOnly?: boolean;
       }>("/api/nilai");
       setNilaiList(nRes.data);
+      setServerSelfOnly(Boolean(nRes.santriSelfOnly));
       const nextKelasTersedia =
         nRes.kelasTersedia && nRes.kelasTersedia.length > 0
           ? nRes.kelasTersedia
@@ -318,6 +321,9 @@ export function NilaiView({ currentUser, onToast, refreshTick, readOnly = false 
         break;
       }
     }
+  }
+  if (readOnly && !serverSelfOnly) {
+    santriRows = santriRows.filter((s) => isCurrentUserRecord(currentUser, s));
   }
 
   const pertemuanKeys = [
@@ -895,66 +901,155 @@ export function NilaiView({ currentUser, onToast, refreshTick, readOnly = false 
         </section>
       )}
 
+      {readOnly && nilaiList.length > 0 && (
+        <section className="rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                Daftar Nilai Saya
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Hanya menampilkan nilai pribadi Anda · klik mata kuliah untuk melihat rincian pertemuan &amp; ujian
+              </p>
+            </div>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                  <th className="px-5 py-2.5 font-medium">Mata Kuliah</th>
+                  <th className="px-4 py-2.5 font-medium">Dosen</th>
+                  <th className="px-4 py-2.5 font-medium">Kelas</th>
+                  <th className="px-4 py-2.5 text-right font-medium">Rata-rata</th>
+                  <th className="px-4 py-2.5 text-center font-medium">Huruf</th>
+                  <th className="px-5 py-2.5 text-right font-medium">Peringkat</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                {nilaiList.flatMap((m) =>
+                  m.kelas.flatMap((ko) =>
+                    Object.entries(ko)
+                      .filter(([, arr]) => Array.isArray(arr) && arr.length > 0)
+                      .map(([kKey, arr]) => {
+                        const myRow = serverSelfOnly
+                          ? arr[0]
+                          : arr.find((s) => isCurrentUserRecord(currentUser, s));
+                        if (!myRow) return null;
+                        const isSelectedRow =
+                          activeMatkulName.toLowerCase() === m.matkul.toLowerCase() &&
+                          activeKelasKey === kKey;
+                        return (
+                          <tr
+                            key={`my-sum-${m.matkul}-${kKey}`}
+                            onClick={() => {
+                              setSelectedMatkulName(m.matkul);
+                              setSelectedKelas(kKey);
+                            }}
+                            className={`cursor-pointer transition-colors ${
+                              isSelectedRow
+                                ? "bg-emerald-50/70 dark:bg-emerald-950/30"
+                                : "hover:bg-slate-50 dark:hover:bg-slate-800/40"
+                            }`}
+                          >
+                            <td className="px-5 py-2.5 font-medium text-slate-900 dark:text-slate-100">
+                              {m.matkul}
+                            </td>
+                            <td className="px-4 py-2.5 text-slate-600 dark:text-slate-400">
+                              {m.dosen || "-"}
+                            </td>
+                            <td className="px-4 py-2.5 font-mono uppercase text-slate-600 dark:text-slate-400">
+                              {kKey}
+                            </td>
+                            <td className="px-4 py-2.5 text-right font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                              {myRow["rata-rata"] ?? "-"}
+                            </td>
+                            <td className="px-4 py-2.5 text-center font-semibold text-emerald-700 dark:text-emerald-400">
+                              {myRow.huruf || "-"}
+                            </td>
+                            <td className="px-5 py-2.5 text-right font-mono tabular-nums text-slate-600 dark:text-slate-400">
+                              {myRow.peringkat ? `#${myRow.peringkat}` : "-"}
+                            </td>
+                          </tr>
+                        );
+                      }),
+                  ),
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
       <section className="rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
           <div className="flex flex-wrap items-center gap-2.5">
-            <select
-              value={activeMatkulName}
-              onChange={(e) => {
-                setSelectedMatkulName(e.target.value);
-                setCheckedNoInduk([]);
-              }}
-              aria-label="Pilih mata kuliah rekap"
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-            >
-              {!readOnly && taughtOptions.length > 0 && (
-                <optgroup label="Matkul yang Diampu">
-                  {taughtOptions.map((m) => (
-                    <option key={`rekap-ampu-${m}`} value={m}>
+            {allRekapOptions.length > 0 && (
+              <select
+                value={activeMatkulName}
+                onChange={(e) => {
+                  setSelectedMatkulName(e.target.value);
+                  setCheckedNoInduk([]);
+                }}
+                aria-label="Pilih mata kuliah rekap"
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              >
+                {!readOnly && taughtOptions.length > 0 && (
+                  <optgroup label="Matkul yang Diampu">
+                    {taughtOptions.map((m) => (
+                      <option key={`rekap-ampu-${m}`} value={m}>
+                        {m}
+                        {nilaiMatkulSet.has(m.toLowerCase()) ? "" : " (Belum ada nilai)"}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {!readOnly && otherGradedOptions.length > 0 && (
+                  <optgroup label="Matkul Lain (Sudah Ada Nilai)">
+                    {otherGradedOptions.map((m) => (
+                      <option key={`rekap-other-${m}`} value={m}>
+                        {m}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {readOnly &&
+                  allRekapOptions.map((m) => (
+                    <option key={`rekap-ro-${m}`} value={m}>
                       {m}
-                      {nilaiMatkulSet.has(m.toLowerCase()) ? "" : " (Belum ada nilai)"}
                     </option>
                   ))}
-                </optgroup>
-              )}
-              {!readOnly && otherGradedOptions.length > 0 && (
-                <optgroup label="Matkul Lain (Sudah Ada Nilai)">
-                  {otherGradedOptions.map((m) => (
-                    <option key={`rekap-other-${m}`} value={m}>
-                      {m}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-              {readOnly &&
-                allRekapOptions.map((m) => (
-                  <option key={`rekap-ro-${m}`} value={m}>
-                    {m}
-                  </option>
+              </select>
+            )}
+
+            {kelasKeys.length > 0 && (
+              <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800">
+                {kelasKeys.map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => {
+                      setSelectedKelas(k);
+                      setCheckedNoInduk([]);
+                    }}
+                    className={`rounded-md px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                      activeKelasKey === k
+                        ? "bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100"
+                        : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+                    }`}
+                  >
+                    {k.toUpperCase()}
+                  </button>
                 ))}
-            </select>
+              </div>
+            )}
 
-            <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800">
-              {kelasKeys.map((k) => (
-                <button
-                  key={k}
-                  type="button"
-                  onClick={() => {
-                    setSelectedKelas(k);
-                    setCheckedNoInduk([]);
-                  }}
-                  className={`rounded-md px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                    activeKelasKey === k
-                      ? "bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100"
-                      : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
-                  }`}
-                >
-                  {k.toUpperCase()}
-                </button>
-              ))}
-            </div>
+            {readOnly && currentMatkul?.dosen && (
+              <span className="text-xs text-slate-500 dark:text-slate-400">
+                Dosen: <span className="font-medium text-slate-700 dark:text-slate-300">{currentMatkul.dosen}</span>
+              </span>
+            )}
 
-            {hasSelfInNilaiRows && (
+            {!readOnly && hasSelfInNilaiRows && (
               <button
                 type="button"
                 onClick={() => scrollToMarkedElement("nilai-self-row")}
@@ -1189,11 +1284,13 @@ export function NilaiView({ currentUser, onToast, refreshTick, readOnly = false 
           <div className="px-6 py-12 text-center">
             <FileSpreadsheet className="mx-auto mb-3 h-9 w-9 text-slate-300 dark:text-slate-600" />
             <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Belum ada nilai untuk {activeMatkulName || "mata kuliah ini"} ({activeKelasKey.toUpperCase()})
+              {readOnly && !activeMatkulName
+                ? "Belum ada data nilai untuk akun Anda"
+                : `Belum ada nilai untuk ${activeMatkulName || "mata kuliah ini"} (${activeKelasKey.toUpperCase()})`}
             </h3>
             <p className="mx-auto mt-1.5 max-w-lg text-xs leading-relaxed text-slate-500 dark:text-slate-400">
               {readOnly
-                ? "Belum ada data nilai yang dipublikasikan untuk mata kuliah dan kelas ini."
+                ? "Nilai pribadi Anda akan muncul di sini setelah dosen mengimpor atau mempublikasikan nilai yang terhubung ke akun Anda."
                 : "Hubungkan Google Sheets agar nilai selalu sinkron otomatis, impor file CSV nilai, atau muat roster santri kelas untuk input manual per pertemuan."}
             </p>
             {!readOnly && activeMatkulName && (
@@ -1246,9 +1343,9 @@ export function NilaiView({ currentUser, onToast, refreshTick, readOnly = false 
                         />
                       </th>
                     )}
-                    <th className="px-3 py-2.5 font-medium">No</th>
+                    {!readOnly && <th className="px-3 py-2.5 font-medium">No</th>}
                     <th className="px-4 py-2.5 font-medium">Nama Santri</th>
-                    <th className="px-4 py-2.5 font-medium">Username</th>
+                    {!readOnly && <th className="px-4 py-2.5 font-medium">Username</th>}
                     {pertemuanKeys.map((p) => (
                       <th key={p} className="px-3 py-2.5 text-center font-medium">
                         P{p}
@@ -1301,16 +1398,18 @@ export function NilaiView({ currentUser, onToast, refreshTick, readOnly = false 
                             />
                           </td>
                         )}
-                        <td className="px-3 py-2.5 font-mono tabular-nums text-slate-500">{s.no}</td>
+                        {!readOnly && <td className="px-3 py-2.5 font-mono tabular-nums text-slate-500">{s.no}</td>}
                         <td className="px-4 py-2.5 font-medium whitespace-nowrap text-slate-900 dark:text-slate-100">
                           {s.nama}
                           {isSelf && <SelfMark />}
                         </td>
-                        <td className="px-4 py-2.5 font-mono text-slate-500 dark:text-slate-400">
-                          {s.username
-                            ? `@${s.username}`
-                            : s.backup_id || (s.chat_id ? `ID ${s.chat_id}` : "-")}
-                        </td>
+                        {!readOnly && (
+                          <td className="px-4 py-2.5 font-mono text-slate-500 dark:text-slate-400">
+                            {s.username
+                              ? `@${s.username}`
+                              : s.backup_id || (s.chat_id ? `ID ${s.chat_id}` : "-")}
+                          </td>
+                        )}
                         {pertemuanKeys.map((p) => {
                           const cell = s.nilai_pertemuan?.[p];
                           const hasVal = cell?.nilai !== null && cell?.nilai !== undefined;
@@ -1414,8 +1513,38 @@ export function NilaiView({ currentUser, onToast, refreshTick, readOnly = false 
                 </tbody>
               </table>
             </div>
+            {readOnly && santriRows[0] && (() => {
+              const notes = pertemuanKeys
+                .map((p) => ({
+                  p,
+                  nilai: santriRows[0].nilai_pertemuan?.[p]?.nilai ?? null,
+                  komentar: (santriRows[0].nilai_pertemuan?.[p]?.komentar || "").trim(),
+                }))
+                .filter((x) => x.komentar.length > 0);
+              if (notes.length === 0) return null;
+              return (
+                <div className="border-t border-slate-200 px-5 py-3 text-xs dark:border-slate-800">
+                  <div className="mb-1.5 font-medium text-slate-700 dark:text-slate-300">
+                    Catatan / Komentar Dosen
+                  </div>
+                  <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                    {notes.map((n) => (
+                      <div key={`kom-${n.p}`} className="text-slate-600 dark:text-slate-400">
+                        <span className="font-mono font-semibold text-slate-900 dark:text-slate-200">
+                          P{n.p}
+                          {n.nilai !== null ? ` (${n.nilai})` : ""}:
+                        </span>{" "}
+                        {n.komentar}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
             <div className="border-t border-slate-200 px-5 py-2.5 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-              Centang santri untuk memperbarui komentar massal, atau klik angka pertemuan (P1..Pn) maupun kolom ujian/assesmen untuk edit satuan.
+              {readOnly
+                ? "Menampilkan hanya nilai pribadi Anda. Nilai santri lain disembunyikan untuk menjaga privasi."
+                : "Centang santri untuk memperbarui komentar massal, atau klik angka pertemuan (P1..Pn) maupun kolom ujian/assesmen untuk edit satuan."}
             </div>
           </>
         )}

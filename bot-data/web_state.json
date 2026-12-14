@@ -214,5 +214,8 @@
   ],
   "settings": {
     "dailyUsernameReminderEnabled": true
-  }
+  },
+  "nilaiSheetSources": [],
+  "top3TemplateHistory": {},
+  "top3AwardsLog": []
 }
