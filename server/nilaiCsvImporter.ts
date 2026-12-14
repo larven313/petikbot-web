@@ -222,12 +222,42 @@ export function parseSpreadsheetCsv(
   };
 }
 
+function cleanExamDisplayLabel(header: string): string {
+  const cleaned = String(header || "")
+    .replace(/\r?\n/g, " ")
+    .replace(/\s*\(\s*\d+(?:[.,]\d+)?\s*%\s*\)\s*$/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return cleaned || String(header || "").trim();
+}
+
+function slugifyExamKey(label: string, usedKeys: Set<string>): string {
+  const base =
+    cleanExamDisplayLabel(label)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_+|_+$/g, "") || "ujian";
+  let candidate = base;
+  let n = 2;
+  while (usedKeys.has(candidate)) {
+    candidate = `${base}_${n++}`;
+  }
+  usedKeys.add(candidate);
+  return candidate;
+}
+
+const SUMMARY_SKIP_RE =
+  /(rata-rata|rata2|average|total\s*nilai|nilai\s*akhir|jumlah|huruf|grade|rank|peringkat|status|nilai terendah|nilai tertinggi)/i;
+const EXAM_HEADER_RE =
+  /\b(asses?men[t]?|asesmen|ujian|uts|uas|pts|pas|evaluasi|tryout|try\s*out|ukom|kompetensi|remedial|project|proyek|post[\s_-]*test|pre[\s_-]*test|final|midterm)\b/i;
+
 export function autoDetectNilaiMapping(
   headers: string[],
   rows: Record<string, string>[],
 ): NilaiSheetColumnMapping {
   const findCol = (candidates: string[]) => headers.find((h) => candidates.includes(normHeaderKey(h)));
-  const findColMatch = (re: RegExp) => headers.find((h) => re.test(normHeaderKey(h)));
+  const findColMatch = (re: RegExp) =>
+    headers.find((h) => !SUMMARY_SKIP_RE.test(normHeaderKey(h)) && re.test(normHeaderKey(h)));
 
   const noCol = findCol(["no", "no."]);
   const noIndukCol = findCol(["no_induk", "no. induk", "no induk", "nim", "nis", "id"]);
@@ -250,16 +280,68 @@ export function autoDetectNilaiMapping(
     "";
   const usernameCol = findCol(["username", "telegram", "uname", "akun telegram"]);
   const komentarCol = findCol(["komentar", "catatan", "comment", "keterangan"]);
+
+  const utsPraktikCol =
+    findCol(["uts_praktik", "uts praktik", "uts praktek", "praktik uts", "praktek uts"]) ||
+    findColMatch(/^(?:uts[\s_.-]*prakti?k|prakti?k[\s_.-]*uts|ujian[\s_.-]*prakti?k[\s_.-]*1)\b/i);
+  const uasPraktikCol =
+    findCol(["uas_praktik", "uas praktik", "uas praktek", "praktik uas", "praktek uas"]) ||
+    findColMatch(/^(?:uas[\s_.-]*prakti?k|prakti?k[\s_.-]*uas|ujian[\s_.-]*prakti?k[\s_.-]*2)\b/i);
+
   const utsQuizCol =
-    findCol(["uts_quiz", "uts quiz", "uts", "ujian 1"]) || findColMatch(/^ujian\s*1\b/i);
-  const utsPraktikCol = findCol(["uts_praktik", "uts praktik"]);
+    findCol(["uts_quiz", "uts quiz", "uts teori", "uts", "pts", "midterm", "ujian 1"]) ||
+    headers.find(
+      (h) =>
+        h !== utsPraktikCol &&
+        !SUMMARY_SKIP_RE.test(normHeaderKey(h)) &&
+        /^(?:uts(?:[\s_.-]*(?:quiz|teori))?|pts|midterm|ujian\s*1)\b/i.test(normHeaderKey(h)),
+    );
   const uasQuizCol =
-    findCol(["uas_quiz", "uas quiz", "uas", "ujian 2"]) || findColMatch(/^ujian\s*2\b/i);
-  const uasPraktikCol = findCol(["uas_praktik", "uas praktik"]);
+    findCol(["uas_quiz", "uas quiz", "uas teori", "uas", "pas", "final", "ujian 2"]) ||
+    headers.find(
+      (h) =>
+        h !== uasPraktikCol &&
+        !SUMMARY_SKIP_RE.test(normHeaderKey(h)) &&
+        /^(?:uas(?:[\s_.-]*(?:quiz|teori))?|pas|final|ujian\s*2)\b/i.test(normHeaderKey(h)),
+    );
+
+  const ujianMap: Array<{ header: string; key: string; label?: string }> = [];
+  const usedExamHeaders = new Set<string>();
+  const usedExamKeys = new Set<string>(["uts_quiz", "uts_praktik", "uas_quiz", "uas_praktik"]);
+
+  const pushStandardExam = (header: string | undefined, key: string) => {
+    if (!header || usedExamHeaders.has(header)) return;
+    usedExamHeaders.add(header);
+    ujianMap.push({ header, key, label: cleanExamDisplayLabel(header) });
+  };
+  pushStandardExam(utsQuizCol, "uts_quiz");
+  pushStandardExam(utsPraktikCol, "uts_praktik");
+  pushStandardExam(uasQuizCol, "uas_quiz");
+  pushStandardExam(uasPraktikCol, "uas_praktik");
+
+  const identityReserved = new Set(
+    [noCol, noIndukCol, namaCol, usernameCol, komentarCol].filter(Boolean),
+  );
+
+  for (const h of headers) {
+    if (identityReserved.has(h) || usedExamHeaders.has(h)) continue;
+    const lc = normHeaderKey(h);
+    if (SUMMARY_SKIP_RE.test(lc)) continue;
+    if (EXAM_HEADER_RE.test(lc)) {
+      usedExamHeaders.add(h);
+      ujianMap.push({
+        header: h,
+        key: slugifyExamKey(h, usedExamKeys),
+        label: cleanExamDisplayLabel(h),
+      });
+    }
+  }
 
   const pertemuanMap: Array<{ header: string; pKey: string }> = [];
   for (const h of headers) {
+    if (identityReserved.has(h) || usedExamHeaders.has(h)) continue;
     const lc = normHeaderKey(h);
+    if (SUMMARY_SKIP_RE.test(lc)) continue;
     const pMatch =
       lc.match(/^(?:p|pertemuan|tugas|kuis|quiz|praktik|praktikum|latihan|nilai)[\s_.-]*(\d+)$/i) ||
       lc.match(/^(\d+)$/);
@@ -270,15 +352,14 @@ export function autoDetectNilaiMapping(
 
   // Fallback for custom sheet column names (e.g. "Quiz SQL", "Project Web", "ERD")
   if (pertemuanMap.length === 0 && rows.length > 0) {
-    const reservedSet = new Set(
-      [noCol, noIndukCol, namaCol, usernameCol, komentarCol, utsQuizCol, utsPraktikCol, uasQuizCol, uasPraktikCol].filter(
-        Boolean,
-      ),
-    );
+    const reservedSet = new Set([
+      ...identityReserved,
+      ...usedExamHeaders,
+    ]);
     const skipHeaderRe = /^(rata-rata|rata2|average|huruf|grade|rank|peringkat|jumlah|total|min|max|status|kelas|jurusan)/i;
     let nextP = 1;
     for (const h of headers) {
-      if (reservedSet.has(h) || skipHeaderRe.test(normHeaderKey(h))) continue;
+      if (reservedSet.has(h) || skipHeaderRe.test(normHeaderKey(h)) || SUMMARY_SKIP_RE.test(normHeaderKey(h))) continue;
       const sampleVals = rows
         .slice(0, 15)
         .map((r) => (r[h] || "").replace(",", ".").trim())
@@ -304,6 +385,7 @@ export function autoDetectNilaiMapping(
     ...(utsPraktikCol ? { utsPraktikCol } : {}),
     ...(uasQuizCol ? { uasQuizCol } : {}),
     ...(uasPraktikCol ? { uasPraktikCol } : {}),
+    ujianMap,
     pertemuanMap,
   };
 }
@@ -321,10 +403,14 @@ export function syncSnapshotForMatkulKelas(db: BotDatabase, matkulName: string, 
       matkul: srcMatkul.matkul,
       dosen: srcMatkul.dosen,
       jumlah_pertemuan: srcMatkul.jumlah_pertemuan,
+      ...(srcMatkul.ujian_labels ? { ujian_labels: { ...srcMatkul.ujian_labels } } : {}),
       kelas: [{ [kelasKey]: clonedArr }],
     };
     db.snapshotNilai.push(snapMatkul);
     return;
+  }
+  if (srcMatkul.ujian_labels) {
+    snapMatkul.ujian_labels = { ...(snapMatkul.ujian_labels || {}), ...srcMatkul.ujian_labels };
   }
   const snapKelasObj = snapMatkul.kelas.find((ko) => Array.isArray(ko[kelasKey]));
   if (snapKelasObj) {
@@ -400,6 +486,54 @@ export async function importNilaiFromCsvText(params: {
       ? mappingOverride.pertemuanMap.filter((p) => headers.includes(p.header) && p.pKey.trim())
       : autoMap.pertemuanMap;
 
+  // Build resolved exam columns from ujianMap or legacy 4 slots + autoMap.ujianMap
+  const resolvedUjianCols: Array<{ header: string; key: string; label: string }> = [];
+  const usedUjianKeys = new Set<string>();
+  const usedUjianHeaders = new Set<string>();
+
+  if (Array.isArray(mappingOverride?.ujianMap) && mappingOverride.ujianMap.length > 0) {
+    for (const item of mappingOverride.ujianMap) {
+      if (!item?.header || !headers.includes(item.header) || usedUjianHeaders.has(item.header)) continue;
+      const cleanKey = String(item.key || "")
+        .toLowerCase()
+        .replace(/[^a-z0-9_]+/g, "_")
+        .replace(/^_+|_+$/g, "");
+      const finalKey = cleanKey && !usedUjianKeys.has(cleanKey)
+        ? (usedUjianKeys.add(cleanKey), cleanKey)
+        : slugifyExamKey(item.label || item.header, usedUjianKeys);
+      usedUjianHeaders.add(item.header);
+      resolvedUjianCols.push({
+        header: item.header,
+        key: finalKey,
+        label: String(item.label || "").trim() || cleanExamDisplayLabel(item.header),
+      });
+    }
+  } else {
+    const legacyPairs: Array<[string, string | undefined]> = [
+      ["uts_quiz", colUtsQuiz],
+      ["uts_praktik", colUtsPraktik],
+      ["uas_quiz", colUasQuiz],
+      ["uas_praktik", colUasPraktik],
+    ];
+    for (const [key, header] of legacyPairs) {
+      if (!header || !headers.includes(header) || usedUjianHeaders.has(header)) continue;
+      usedUjianKeys.add(key);
+      usedUjianHeaders.add(header);
+      resolvedUjianCols.push({ header, key, label: cleanExamDisplayLabel(header) });
+    }
+    for (const autoItem of autoMap.ujianMap || []) {
+      if (!headers.includes(autoItem.header) || usedUjianHeaders.has(autoItem.header)) continue;
+      if (usedUjianKeys.has(autoItem.key)) continue;
+      usedUjianKeys.add(autoItem.key);
+      usedUjianHeaders.add(autoItem.header);
+      resolvedUjianCols.push({
+        header: autoItem.header,
+        key: autoItem.key,
+        label: autoItem.label || cleanExamDisplayLabel(autoItem.header),
+      });
+    }
+  }
+
   const komentarCols: Record<string, string> = {};
   for (const h of headers) {
     const kMatch = normHeaderKey(h).match(/^(?:k|komentar[\s_-]*p?|catatan[\s_-]*p?)(\d+)$/i);
@@ -421,6 +555,14 @@ export async function importNilaiFromCsvText(params: {
     db.nilai.push(m);
   } else if (effectiveDosen && !m.dosen) {
     m.dosen = effectiveDosen;
+  }
+
+  if (resolvedUjianCols.length > 0) {
+    const nextLabels = { ...(m.ujian_labels || {}) };
+    for (const uc of resolvedUjianCols) {
+      nextLabels[uc.key] = uc.label;
+    }
+    m.ujian_labels = nextLabels;
   }
 
   let arr: SantriNilai[] | undefined;
@@ -472,6 +614,7 @@ export async function importNilaiFromCsvText(params: {
         backup_id: matchedUser ? ensureFallbackIdentity(matchedUser) : null,
         chat_id: matchedUser?.id || null,
         nilai_pertemuan: {},
+        ujian: { uts_quiz: null, uts_praktik: null, uas_quiz: null, uas_praktik: null },
         uts_quiz: null,
         uts_praktik: null,
         uas_quiz: null,
@@ -492,6 +635,7 @@ export async function importNilaiFromCsvText(params: {
     }
 
     if (!santri.nilai_pertemuan) santri.nilai_pertemuan = {};
+    if (!santri.ujian) santri.ujian = {};
     const changedNotes: string[] = [];
     for (const pc of pertemuanCols) {
       const rawScore = (row[pc.header] || "").replace(",", ".").trim();
@@ -529,14 +673,33 @@ export async function importNilaiFromCsvText(params: {
       const n = Number(v);
       return isNaN(n) ? undefined : Math.max(0, Math.min(100, n));
     };
-    const uq = parseOpt(colUtsQuiz);
-    const up = parseOpt(colUtsPraktik);
-    const aq = parseOpt(colUasQuiz);
-    const ap = parseOpt(colUasPraktik);
-    if (uq !== undefined) santri.uts_quiz = uq;
-    if (up !== undefined) santri.uts_praktik = up;
-    if (aq !== undefined) santri.uas_quiz = aq;
-    if (ap !== undefined) santri.uas_praktik = ap;
+
+    for (const uc of resolvedUjianCols) {
+      const parsedVal = parseOpt(uc.header);
+      if (parsedVal === undefined) continue;
+      const oldExamScore =
+        santri.ujian[uc.key] ??
+        (uc.key === "uts_quiz"
+          ? santri.uts_quiz
+          : uc.key === "uts_praktik"
+            ? santri.uts_praktik
+            : uc.key === "uas_quiz"
+              ? santri.uas_quiz
+              : uc.key === "uas_praktik"
+                ? santri.uas_praktik
+                : null) ??
+        null;
+
+      santri.ujian[uc.key] = parsedVal;
+      if (uc.key === "uts_quiz") santri.uts_quiz = parsedVal;
+      else if (uc.key === "uts_praktik") santri.uts_praktik = parsedVal;
+      else if (uc.key === "uas_quiz") santri.uas_quiz = parsedVal;
+      else if (uc.key === "uas_praktik") santri.uas_praktik = parsedVal;
+
+      if (parsedVal !== null && parsedVal !== oldExamScore) {
+        changedNotes.push(`${uc.label}: ${oldExamScore ?? "—"} → <b>${parsedVal}</b>`);
+      }
+    }
 
     if (kirimNotif && changedNotes.length > 0) {
       const u = db.users.find((usr) => {

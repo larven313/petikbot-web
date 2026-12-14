@@ -46,6 +46,7 @@ export interface SantriUjian {
   uts_praktik?: number | null;
   uas_quiz?: number | null;
   uas_praktik?: number | null;
+  [key: string]: number | null | undefined;
 }
 
 export interface SantriNilai {
@@ -70,6 +71,7 @@ export interface MatkulNilai {
   matkul: string;
   dosen: string;
   jumlah_pertemuan?: number;
+  ujian_labels?: Record<string, string>;
   kelas: Record<string, SantriNilai[]>[];
 }
 
@@ -83,6 +85,7 @@ export interface NilaiSheetColumnMapping {
   utsPraktikCol?: string;
   uasQuizCol?: string;
   uasPraktikCol?: string;
+  ujianMap?: Array<{ header: string; key: string; label?: string }>;
   pertemuanMap: Array<{ header: string; pKey: string }>;
 }
 

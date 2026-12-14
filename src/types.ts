@@ -299,6 +299,14 @@ export interface PertemuanNilai {
   komentar: string;
 }
 
+export interface SantriUjian {
+  uts_quiz?: number | null;
+  uts_praktik?: number | null;
+  uas_quiz?: number | null;
+  uas_praktik?: number | null;
+  [key: string]: number | null | undefined;
+}
+
 export interface SantriNilai {
   no: number;
   no_induk: string;
@@ -307,6 +315,11 @@ export interface SantriNilai {
   backup_id?: string | null;
   chat_id?: number | null;
   nilai_pertemuan: Record<string, PertemuanNilai>;
+  ujian?: SantriUjian;
+  uts_quiz?: number | null;
+  uts_praktik?: number | null;
+  uas_quiz?: number | null;
+  uas_praktik?: number | null;
   "rata-rata"?: number | null;
   huruf?: string | null;
   peringkat?: number | null;
@@ -315,6 +328,8 @@ export interface SantriNilai {
 export interface MatkulNilai {
   matkul: string;
   dosen: string;
+  jumlah_pertemuan?: number;
+  ujian_labels?: Record<string, string>;
   kelas: Record<string, SantriNilai[]>[];
 }
 
@@ -556,6 +571,7 @@ export interface NilaiSheetColumnMapping {
   utsPraktikCol?: string;
   uasQuizCol?: string;
   uasPraktikCol?: string;
+  ujianMap?: Array<{ header: string; key: string; label?: string }>;
   pertemuanMap: Array<{ header: string; pKey: string }>;
 }
 

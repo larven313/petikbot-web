@@ -48,6 +48,18 @@ export function NilaiView({ currentUser, onToast, refreshTick, readOnly = false 
     kirimNotif: boolean;
   } | null>(null);
 
+  const [examModal, setExamModal] = useState<{
+    matkul: string;
+    kelasKey: string;
+    santri: SantriNilai;
+    allowSelectSantri?: boolean;
+    examKey: string;
+    examLabel: string;
+    customLabel: string;
+    nilai: string;
+    kirimNotif: boolean;
+  } | null>(null);
+
   const [bulkModal, setBulkModal] = useState<{
     open: boolean;
     pertemuan: string;
@@ -190,6 +202,66 @@ export function NilaiView({ currentUser, onToast, refreshTick, readOnly = false 
   const nextPertemuanKey = String(
     Math.max(0, ...pertemuanKeys.map((p) => Number(p)).filter((n) => !isNaN(n))) + 1,
   );
+
+  const DEFAULT_EXAM_LABELS: Record<string, string> = {
+    uts_quiz: "UTS Quiz",
+    uts_praktik: "UTS Praktik",
+    uas_quiz: "UAS Quiz",
+    uas_praktik: "UAS Praktik",
+  };
+  const STANDARD_EXAM_ORDER = ["uts_quiz", "uts_praktik", "uas_quiz", "uas_praktik"];
+
+  function getSantriExamValue(s: SantriNilai, key: string): number | null {
+    const fromObj = s.ujian?.[key];
+    if (fromObj !== undefined && fromObj !== null) return fromObj;
+    if (key === "uts_quiz") return s.uts_quiz ?? null;
+    if (key === "uts_praktik") return s.uts_praktik ?? null;
+    if (key === "uas_quiz") return s.uas_quiz ?? null;
+    if (key === "uas_praktik") return s.uas_praktik ?? null;
+    return null;
+  }
+
+  const activeSheetForExam =
+    !readOnly && activeMatkulName && activeKelasKey
+      ? sheetSources.find(
+          (s) =>
+            s.matkul.toLowerCase() === activeMatkulName.toLowerCase() &&
+            s.kelasKey.toLowerCase() === activeKelasKey.toLowerCase(),
+        ) || null
+      : null;
+
+  const examKeySet = new Set<string>();
+  for (const key of Object.keys(currentMatkul?.ujian_labels || {})) {
+    examKeySet.add(key);
+  }
+  for (const item of activeSheetForExam?.mapping?.ujianMap || []) {
+    if (item.key) examKeySet.add(item.key);
+  }
+  for (const s of santriRows) {
+    for (const k of Object.keys(s.ujian || {})) {
+      if (s.ujian?.[k] !== null && s.ujian?.[k] !== undefined) {
+        examKeySet.add(k);
+      }
+    }
+    if (s.uts_quiz !== null && s.uts_quiz !== undefined) examKeySet.add("uts_quiz");
+    if (s.uts_praktik !== null && s.uts_praktik !== undefined) examKeySet.add("uts_praktik");
+    if (s.uas_quiz !== null && s.uas_quiz !== undefined) examKeySet.add("uas_quiz");
+    if (s.uas_praktik !== null && s.uas_praktik !== undefined) examKeySet.add("uas_praktik");
+  }
+
+  const orderedExamKeys = [
+    ...STANDARD_EXAM_ORDER.filter((k) => examKeySet.has(k)),
+    ...[...examKeySet].filter((k) => !STANDARD_EXAM_ORDER.includes(k)),
+  ];
+  const examColumns = orderedExamKeys.map((key) => {
+    const sheetLabel = activeSheetForExam?.mapping?.ujianMap?.find((u) => u.key === key)?.label;
+    const label =
+      currentMatkul?.ujian_labels?.[key] ||
+      sheetLabel ||
+      DEFAULT_EXAM_LABELS[key] ||
+      key.replace(/_/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase());
+    return { key, label };
+  });
 
   const visibleIds = santriRows.map((s) => s.no_induk);
   const selectedInView = checkedNoInduk.filter((id) => visibleIds.includes(id));
@@ -379,6 +451,43 @@ export function NilaiView({ currentUser, onToast, refreshTick, readOnly = false 
       loadData({ matkul: editModal.matkul, kelasKey: editModal.kelasKey });
     } catch (err) {
       onToast(err instanceof Error ? err.message : "Gagal menyimpan nilai", "err");
+    }
+  }
+
+  async function handleSaveExam() {
+    if (!examModal) return;
+    const isCustom = examModal.examKey === "__custom__";
+    const finalLabel = isCustom ? examModal.customLabel.trim() : examModal.examLabel;
+    const finalKey = isCustom
+      ? finalLabel
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "_")
+          .replace(/^_+|_+$/g, "")
+      : examModal.examKey;
+
+    if (!finalKey || !finalLabel) {
+      onToast("Nama komponen ujian / assesmen wajib diisi.", "err");
+      return;
+    }
+    try {
+      const res = await apiFetch<{ ok: boolean; message: string }>("/api/nilai/ubah-ujian", {
+        method: "POST",
+        body: JSON.stringify({
+          matkul: examModal.matkul,
+          kelasKey: examModal.kelasKey,
+          no_induk: examModal.santri.no_induk,
+          no: examModal.santri.no,
+          examKey: finalKey,
+          examLabel: finalLabel,
+          nilai: examModal.nilai,
+          kirimNotif: examModal.kirimNotif,
+        }),
+      });
+      onToast(res.message);
+      setExamModal(null);
+      loadData({ matkul: examModal.matkul, kelasKey: examModal.kelasKey });
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "Gagal menyimpan nilai ujian", "err");
     }
   }
 
@@ -687,6 +796,30 @@ export function NilaiView({ currentUser, onToast, refreshTick, readOnly = false 
                   </button>
                   <button
                     type="button"
+                    onClick={() => {
+                      const firstSantri = santriRows[0];
+                      if (!firstSantri) return;
+                      const firstExam = examColumns[0] || { key: "uts_quiz", label: "UTS Quiz" };
+                      const val = getSantriExamValue(firstSantri, firstExam.key);
+                      setExamModal({
+                        matkul: currentMatkul?.matkul || activeMatkulName,
+                        kelasKey: activeKelasKey,
+                        santri: firstSantri,
+                        allowSelectSantri: true,
+                        examKey: firstExam.key,
+                        examLabel: firstExam.label,
+                        customLabel: "",
+                        nilai: val !== null && val !== undefined ? String(val) : "",
+                        kirimNotif: true,
+                      });
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>Input Ujian / Assesmen</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={openBulkCommentModal}
                     className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                       selectedInView.length > 0
@@ -841,6 +974,14 @@ export function NilaiView({ currentUser, onToast, refreshTick, readOnly = false 
                         P{p}
                       </th>
                     ))}
+                    {examColumns.map((ec) => (
+                      <th
+                        key={`th-exam-${ec.key}`}
+                        className="px-3 py-2.5 text-center font-medium text-emerald-700 whitespace-nowrap dark:text-emerald-400"
+                      >
+                        {ec.label}
+                      </th>
+                    ))}
                     <th className="px-4 py-2.5 text-right font-medium">Rata-rata</th>
                     <th className="px-4 py-2.5 text-center font-medium">Huruf</th>
                     <th className="px-4 py-2.5 text-right font-medium">Rank</th>
@@ -921,6 +1062,43 @@ export function NilaiView({ currentUser, onToast, refreshTick, readOnly = false 
                             </td>
                           );
                         })}
+                        {examColumns.map((ec) => {
+                          const val = getSantriExamValue(s, ec.key);
+                          const hasVal = val !== null && val !== undefined;
+                          return (
+                            <td key={`td-exam-${ec.key}`} className="px-2 py-1.5 text-center">
+                              <button
+                                type="button"
+                                disabled={readOnly}
+                                onClick={() => {
+                                  if (readOnly) return;
+                                  setExamModal({
+                                    matkul: currentMatkul?.matkul || activeMatkulName,
+                                    kelasKey: activeKelasKey,
+                                    santri: s,
+                                    examKey: ec.key,
+                                    examLabel: ec.label,
+                                    customLabel: "",
+                                    nilai: hasVal ? String(val) : "",
+                                    kirimNotif: true,
+                                  });
+                                }}
+                                title={
+                                  readOnly
+                                    ? `Nilai ${ec.label}`
+                                    : `Klik untuk mengubah nilai ${ec.label}`
+                                }
+                                className={`inline-flex min-w-[44px] items-center justify-center rounded px-2 py-1 font-mono font-medium tabular-nums text-emerald-800 dark:text-emerald-300 ${
+                                  readOnly
+                                    ? "cursor-default"
+                                    : "transition-colors hover:bg-emerald-50 hover:text-emerald-700 dark:hover:bg-emerald-950/60 dark:hover:text-emerald-200"
+                                }`}
+                              >
+                                {hasVal ? val : "—"}
+                              </button>
+                            </td>
+                          );
+                        })}
                         <td className="px-4 py-2.5 text-right font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
                           {s["rata-rata"] ?? "-"}
                         </td>
@@ -937,7 +1115,7 @@ export function NilaiView({ currentUser, onToast, refreshTick, readOnly = false 
               </table>
             </div>
             <div className="border-t border-slate-200 px-5 py-2.5 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-              Centang santri untuk menambah atau memperbarui komentar secara checklist, atau klik angka P1..Pn untuk edit satuan.
+              Centang santri untuk memperbarui komentar massal, atau klik angka pertemuan (P1..Pn) maupun kolom ujian/assesmen untuk edit satuan.
             </div>
           </>
         )}
@@ -1235,6 +1413,168 @@ export function NilaiView({ currentUser, onToast, refreshTick, readOnly = false 
         onToast={onToast}
         onSuccess={(result) => loadData(result)}
       />
+      <Modal
+        open={Boolean(examModal)}
+        title={
+          examModal
+            ? `Input / Ubah Nilai Ujian — ${examModal.matkul} (${
+                examModal.examKey === "__custom__"
+                  ? examModal.customLabel || "Assesmen Kustom"
+                  : examModal.examLabel
+              })`
+            : ""
+        }
+        onClose={() => setExamModal(null)}
+      >
+        {examModal && (
+          <div className="space-y-4 text-sm">
+            {examModal.allowSelectSantri ? (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                    Santri
+                  </label>
+                  <select
+                    value={examModal.santri.no_induk}
+                    onChange={(e) => {
+                      const nextSantri = santriRows.find((s) => s.no_induk === e.target.value);
+                      if (!nextSantri) return;
+                      const val =
+                        examModal.examKey !== "__custom__"
+                          ? getSantriExamValue(nextSantri, examModal.examKey)
+                          : null;
+                      setExamModal({
+                        ...examModal,
+                        santri: nextSantri,
+                        nilai: val !== null && val !== undefined ? String(val) : "",
+                      });
+                    }}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-950"
+                  >
+                    {santriRows.map((s) => (
+                      <option key={s.no_induk} value={s.no_induk}>
+                        {s.no}. {s.nama}
+                        {isCurrentUserRecord(currentUser, s) ? " (Anda)" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                    Komponen Ujian / Assesmen
+                  </label>
+                  <select
+                    value={examModal.examKey}
+                    onChange={(e) => {
+                      const nextKey = e.target.value;
+                      if (nextKey === "__custom__") {
+                        setExamModal({
+                          ...examModal,
+                          examKey: "__custom__",
+                          examLabel: "",
+                          nilai: "",
+                        });
+                        return;
+                      }
+                      const foundCol = examColumns.find((ec) => ec.key === nextKey);
+                      const nextLabel =
+                        foundCol?.label || DEFAULT_EXAM_LABELS[nextKey] || nextKey;
+                      const val = getSantriExamValue(examModal.santri, nextKey);
+                      setExamModal({
+                        ...examModal,
+                        examKey: nextKey,
+                        examLabel: nextLabel,
+                        nilai: val !== null && val !== undefined ? String(val) : "",
+                      });
+                    }}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-950"
+                  >
+                    {[
+                      ...examColumns,
+                      ...[
+                        { key: "uts_quiz", label: "UTS Quiz" },
+                        { key: "uts_praktik", label: "UTS Praktik" },
+                        { key: "uas_quiz", label: "UAS Quiz" },
+                        { key: "uas_praktik", label: "UAS Praktik" },
+                      ].filter((d) => !examColumns.some((ec) => ec.key === d.key)),
+                    ].map((opt) => (
+                      <option key={`ex-opt-${opt.key}`} value={opt.key}>
+                        {opt.label}
+                      </option>
+                    ))}
+                    <option value="__custom__">+ Komponen Baru (Assesmen / Dll)...</option>
+                  </select>
+                </div>
+              </div>
+            ) : (
+              <div className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                Santri:{" "}
+                <span className="font-semibold text-slate-900 dark:text-slate-100">
+                  {examModal.santri.nama}
+                  {isCurrentUserRecord(currentUser, examModal.santri) && <SelfMark />}
+                </span>
+              </div>
+            )}
+
+            {examModal.examKey === "__custom__" && (
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                  Nama Komponen Ujian / Assesmen
+                </label>
+                <input
+                  type="text"
+                  value={examModal.customLabel}
+                  onChange={(e) => setExamModal({ ...examModal, customLabel: e.target.value })}
+                  placeholder="Contoh: Assesmen, Ujian Lisan, Project Akhir"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-950"
+                />
+              </div>
+            )}
+
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                Nilai (0–100, kosongkan untuk menghapus)
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={100}
+                step={0.1}
+                value={examModal.nilai}
+                onChange={(e) => setExamModal({ ...examModal, nilai: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm tabular-nums dark:border-slate-700 dark:bg-slate-950"
+              />
+            </div>
+
+            <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
+              <input
+                type="checkbox"
+                checked={examModal.kirimNotif}
+                onChange={(e) => setExamModal({ ...examModal, kirimNotif: e.target.checked })}
+              />
+              <span>Kirim notifikasi pembaruan ke DM Telegram santri</span>
+            </label>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setExamModal(null)}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveExam}
+                className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 whitespace-nowrap shrink-0"
+              >
+                Simpan Nilai Ujian
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

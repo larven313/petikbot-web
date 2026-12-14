@@ -141,6 +141,20 @@ function normalizeNilaiList(rawList: unknown): MatkulNilai[] {
           const uts_praktik = (ujian.uts_praktik ?? s.uts_praktik ?? null) as number | null;
           const uas_quiz = (ujian.uas_quiz ?? s.uas_quiz ?? null) as number | null;
           const uas_praktik = (ujian.uas_praktik ?? s.uas_praktik ?? null) as number | null;
+          const normalizedUjian: Record<string, number | null> = {
+            uts_quiz,
+            uts_praktik,
+            uas_quiz,
+            uas_praktik,
+          };
+          for (const [uk, uv] of Object.entries(ujian)) {
+            if (uk === "uts_quiz" || uk === "uts_praktik" || uk === "uas_quiz" || uk === "uas_praktik") continue;
+            if (uv === null || typeof uv === "number") {
+              normalizedUjian[uk] = uv;
+            } else if (typeof uv === "string" && uv.trim() !== "" && !isNaN(Number(uv))) {
+              normalizedUjian[uk] = Number(uv);
+            }
+          }
           const rawHuruf = typeof s.huruf === "string" ? s.huruf.trim() : null;
 
           return {
@@ -151,7 +165,7 @@ function normalizeNilaiList(rawList: unknown): MatkulNilai[] {
             backup_id: (typeof s.backup_id === "string" && s.backup_id) || fallbackMatch || null,
             chat_id: (typeof s.chat_id === "number" ? s.chat_id : null) || fallbackChatId || null,
             nilai_pertemuan: (s.nilai_pertemuan as SantriNilai["nilai_pertemuan"]) || {},
-            ujian: { uts_quiz, uts_praktik, uas_quiz, uas_praktik },
+            ujian: normalizedUjian,
             uts_quiz,
             uts_praktik,
             uas_quiz,
@@ -165,10 +179,20 @@ function normalizeNilaiList(rawList: unknown): MatkulNilai[] {
       return mappedKo;
     });
 
+    const rawUjianLabels =
+      m.ujian_labels && typeof m.ujian_labels === "object" && !Array.isArray(m.ujian_labels)
+        ? Object.fromEntries(
+            Object.entries(m.ujian_labels as Record<string, unknown>)
+              .filter(([k, v]) => k && typeof v === "string" && v.trim())
+              .map(([k, v]) => [k, String(v).trim()]),
+          )
+        : undefined;
+
     return {
       matkul: String(m.matkul || ""),
       dosen: String(m.dosen || ""),
       jumlah_pertemuan: typeof m.jumlah_pertemuan === "number" ? m.jumlah_pertemuan : undefined,
+      ...(rawUjianLabels && Object.keys(rawUjianLabels).length ? { ujian_labels: rawUjianLabels } : {}),
       kelas,
     };
   });
@@ -180,6 +204,7 @@ function serializeNilaiList(list: MatkulNilai[]): { data: unknown[] } {
       matkul: m.matkul,
       dosen: m.dosen,
       ...(m.jumlah_pertemuan !== undefined ? { jumlah_pertemuan: m.jumlah_pertemuan } : {}),
+      ...(m.ujian_labels && Object.keys(m.ujian_labels).length ? { ujian_labels: m.ujian_labels } : {}),
       kelas: m.kelas.map((ko) => {
         const out: Record<string, unknown[]> = {};
         for (const [kKey, arr] of Object.entries(ko)) {
@@ -190,6 +215,18 @@ function serializeNilaiList(list: MatkulNilai[]): { data: unknown[] } {
             const uts_praktik = s.uts_praktik ?? u.uts_praktik ?? null;
             const uas_quiz = s.uas_quiz ?? u.uas_quiz ?? null;
             const uas_praktik = s.uas_praktik ?? u.uas_praktik ?? null;
+            const serializedUjian: Record<string, number | null> = {
+              uts_quiz,
+              uts_praktik,
+              uas_quiz,
+              ...(uas_praktik !== null && uas_praktik !== undefined ? { uas_praktik } : {}),
+            };
+            for (const [uk, uv] of Object.entries(u)) {
+              if (uk === "uts_quiz" || uk === "uts_praktik" || uk === "uas_quiz" || uk === "uas_praktik") continue;
+              if (uv === null || typeof uv === "number") {
+                serializedUjian[uk] = uv;
+              }
+            }
             const persistedUsername =
               s.username || (s.backup_id && /^user_\d+$/i.test(s.backup_id) ? s.backup_id : null);
 
@@ -201,12 +238,7 @@ function serializeNilaiList(list: MatkulNilai[]): { data: unknown[] } {
               ...(s.backup_id && !/^user_\d+$/i.test(s.backup_id) ? { backup_id: s.backup_id } : {}),
               ...(s.chat_id ? { chat_id: s.chat_id } : {}),
               nilai_pertemuan: s.nilai_pertemuan,
-              ujian: {
-                uts_quiz,
-                uts_praktik,
-                uas_quiz,
-                ...(uas_praktik !== null && uas_praktik !== undefined ? { uas_praktik } : {}),
-              },
+              ujian: serializedUjian,
               "rata-rata": s["rata-rata"] ?? null,
               huruf: s.huruf ?? null,
               peringkat: s.peringkat ?? null,
@@ -825,12 +857,16 @@ export function recalcSantri(s: SantriNilai) {
     }
   }
   const u = s.ujian || {};
-  const extra = [
-    s.uts_quiz ?? u.uts_quiz,
-    s.uts_praktik ?? u.uts_praktik,
-    s.uas_quiz ?? u.uas_quiz,
-    s.uas_praktik ?? u.uas_praktik,
-  ].filter((x): x is number => x !== null && x !== undefined && !isNaN(Number(x)));
+  const mergedUjian: Record<string, number | null | undefined> = {
+    ...u,
+    uts_quiz: s.uts_quiz ?? u.uts_quiz ?? null,
+    uts_praktik: s.uts_praktik ?? u.uts_praktik ?? null,
+    uas_quiz: s.uas_quiz ?? u.uas_quiz ?? null,
+    uas_praktik: s.uas_praktik ?? u.uas_praktik ?? null,
+  };
+  const extra = Object.values(mergedUjian).filter(
+    (x): x is number => x !== null && x !== undefined && !isNaN(Number(x)),
+  );
   const all = [...nums, ...extra];
   if (!all.length) {
     s["rata-rata"] = null;

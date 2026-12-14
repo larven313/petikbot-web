@@ -31,6 +31,33 @@ interface GoogleSheetSyncModalProps {
 }
 
 const CUSTOM_MATKUL_SENTINEL = "__CUSTOM_MATKUL__";
+const STANDARD_EXAM_KEYS = ["uts_quiz", "uts_praktik", "uas_quiz", "uas_praktik"] as const;
+
+function buildDefaultUjianMap(m: Partial<NilaiSheetColumnMapping> | undefined): Array<{ header: string; key: string; label?: string }> {
+  if (!m) return [];
+  if (Array.isArray(m.ujianMap) && m.ujianMap.length > 0) {
+    return m.ujianMap.map((u) => ({
+      header: u.header,
+      key: u.key,
+      label: u.label || u.header,
+    }));
+  }
+  const out: Array<{ header: string; key: string; label?: string }> = [];
+  if (m.utsQuizCol) out.push({ header: m.utsQuizCol, key: "uts_quiz", label: m.utsQuizCol });
+  if (m.utsPraktikCol) out.push({ header: m.utsPraktikCol, key: "uts_praktik", label: m.utsPraktikCol });
+  if (m.uasQuizCol) out.push({ header: m.uasQuizCol, key: "uas_quiz", label: m.uasQuizCol });
+  if (m.uasPraktikCol) out.push({ header: m.uasPraktikCol, key: "uas_praktik", label: m.uasPraktikCol });
+  return out;
+}
+
+function slugifyExamLabel(label: string): string {
+  return (
+    label
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_+|_+$/g, "") || "ujian"
+  );
+}
 
 export function GoogleSheetSyncModal({
   open,
@@ -81,6 +108,7 @@ export function GoogleSheetSyncModal({
   const [inspectData, setInspectData] = useState<InspectResponse | null>(null);
   const [mapping, setMapping] = useState<NilaiSheetColumnMapping>({
     namaCol: "",
+    ujianMap: [],
     pertemuanMap: [],
   });
 
@@ -115,12 +143,18 @@ export function GoogleSheetSyncModal({
     setAutoSyncMinutes(existingSheet?.autoSyncMinutes ?? 15);
     setEnabled(existingSheet?.enabled ?? true);
     setKirimNotif(existingSheet?.kirimNotif ?? false);
-    setMapping(
-      existingSheet?.mapping || {
+    if (existingSheet?.mapping) {
+      setMapping({
+        ...existingSheet.mapping,
+        ujianMap: buildDefaultUjianMap(existingSheet.mapping),
+      });
+    } else {
+      setMapping({
         namaCol: "",
+        ujianMap: [],
         pertemuanMap: [],
-      },
-    );
+      });
+    }
   }, [open, existingSheet, defaultMatkul, defaultKelas]);
 
   const activeMatkulName = useNewMatkul ? newMatkulName.trim() : matkul;
@@ -143,7 +177,6 @@ export function GoogleSheetSyncModal({
       });
       setInspectData(res);
 
-      // Keep saved mapping if all saved headers still exist, else apply suggested mapping
       const headersSet = new Set(res.headers);
       if (
         existingSheet &&
@@ -152,9 +185,15 @@ export function GoogleSheetSyncModal({
         headersSet.has(existingSheet.mapping.namaCol) &&
         overrideHint === undefined
       ) {
-        setMapping(existingSheet.mapping);
+        setMapping({
+          ...existingSheet.mapping,
+          ujianMap: buildDefaultUjianMap(existingSheet.mapping),
+        });
       } else {
-        setMapping(res.suggestedMapping);
+        setMapping({
+          ...res.suggestedMapping,
+          ujianMap: buildDefaultUjianMap(res.suggestedMapping),
+        });
       }
 
       if (res.metadata?.dosen && !dosen.trim()) {
@@ -201,6 +240,7 @@ export function GoogleSheetSyncModal({
           : String(nextNum);
       return {
         ...prev,
+        ujianMap: (prev.ujianMap || []).filter((u) => u.header !== header),
         pertemuanMap: [...prev.pertemuanMap, { header, pKey: candidateKey }],
       };
     });
@@ -216,6 +256,67 @@ export function GoogleSheetSyncModal({
     }));
   }
 
+  function toggleUjianHeader(header: string) {
+    setMapping((prev) => {
+      const currentUjian = prev.ujianMap || [];
+      const exists = currentUjian.find((u) => u.header === header);
+      if (exists) {
+        return {
+          ...prev,
+          ujianMap: currentUjian.filter((u) => u.header !== header),
+        };
+      }
+      const cleanLabel = header.replace(/\s*\(\s*\d+(?:[.,]\d+)?\s*%\s*\)\s*$/i, "").trim() || header;
+      const usedKeys = new Set(currentUjian.map((u) => u.key));
+      let key = slugifyExamLabel(cleanLabel);
+      if (/uts.*praktik|praktik.*uts/i.test(cleanLabel) && !usedKeys.has("uts_praktik")) key = "uts_praktik";
+      else if (/uas.*praktik|praktik.*uas/i.test(cleanLabel) && !usedKeys.has("uas_praktik")) key = "uas_praktik";
+      else if (/^(uts|pts|ujian\s*1)\b/i.test(cleanLabel) && !usedKeys.has("uts_quiz")) key = "uts_quiz";
+      else if (/^(uas|pas|ujian\s*2)\b/i.test(cleanLabel) && !usedKeys.has("uas_quiz")) key = "uas_quiz";
+      else if (usedKeys.has(key)) key = `${key}_${currentUjian.length + 1}`;
+
+      return {
+        ...prev,
+        pertemuanMap: prev.pertemuanMap.filter((p) => p.header !== header),
+        ujianMap: [...currentUjian, { header, key, label: cleanLabel }],
+      };
+    });
+  }
+
+  function updateUjianSlot(header: string, slot: string) {
+    setMapping((prev) => ({
+      ...prev,
+      ujianMap: (prev.ujianMap || []).map((u) => {
+        if (u.header !== header) return u;
+        if (slot === "custom") {
+          const cleanLabel = u.label || u.header;
+          return {
+            ...u,
+            key: STANDARD_EXAM_KEYS.includes(u.key as (typeof STANDARD_EXAM_KEYS)[number])
+              ? slugifyExamLabel(cleanLabel)
+              : u.key,
+          };
+        }
+        return { ...u, key: slot };
+      }),
+    }));
+  }
+
+  function updateUjianLabel(header: string, nextLabel: string) {
+    setMapping((prev) => ({
+      ...prev,
+      ujianMap: (prev.ujianMap || []).map((u) => {
+        if (u.header !== header) return u;
+        const isStandard = STANDARD_EXAM_KEYS.includes(u.key as (typeof STANDARD_EXAM_KEYS)[number]);
+        return {
+          ...u,
+          label: nextLabel,
+          key: isStandard ? u.key : slugifyExamLabel(nextLabel || u.header),
+        };
+      }),
+    }));
+  }
+
   async function handleSaveAndSync() {
     if (!activeMatkulName || !kelasKey || !sheetUrl.trim()) {
       onToast("Mata kuliah, kelas, dan link Google Sheets wajib diisi.", "err");
@@ -227,6 +328,20 @@ export function GoogleSheetSyncModal({
     }
     setSaving(true);
     try {
+      const ujianMap = (mapping.ujianMap || []).map((u) => ({
+        header: u.header,
+        key: u.key,
+        label: (u.label || u.header).trim(),
+      }));
+      const payloadMapping: NilaiSheetColumnMapping = {
+        ...mapping,
+        utsQuizCol: ujianMap.find((u) => u.key === "uts_quiz")?.header,
+        utsPraktikCol: ujianMap.find((u) => u.key === "uts_praktik")?.header,
+        uasQuizCol: ujianMap.find((u) => u.key === "uas_quiz")?.header,
+        uasPraktikCol: ujianMap.find((u) => u.key === "uas_praktik")?.header,
+        ujianMap,
+      };
+
       const res = await apiFetch<{
         ok: boolean;
         sheet: NilaiSheetSource;
@@ -246,7 +361,7 @@ export function GoogleSheetSyncModal({
           dosen: dosen.trim() || undefined,
           sheetUrl: sheetUrl.trim(),
           headerRowHint: headerRowHint ? Number(headerRowHint) : null,
-          mapping,
+          mapping: payloadMapping,
           autoSyncMinutes,
           enabled,
           kirimNotif,
@@ -296,6 +411,7 @@ export function GoogleSheetSyncModal({
     }
   }
 
+  const ujianMapList = mapping.ujianMap || [];
   const allHeaders = inspectData?.headers || (
     mapping.namaCol
       ? [
@@ -305,29 +421,24 @@ export function GoogleSheetSyncModal({
             mapping.namaCol,
             mapping.usernameCol,
             mapping.komentarCol,
-            mapping.utsQuizCol,
-            mapping.utsPraktikCol,
-            mapping.uasQuizCol,
-            mapping.uasPraktikCol,
+            ...ujianMapList.map((u) => u.header),
             ...mapping.pertemuanMap.map((p) => p.header),
           ].filter((x): x is string => Boolean(x))),
         ]
       : []
   );
 
-  const reservedHeaders = new Set(
+  const identityReservedHeaders = new Set(
     [
       mapping.noCol,
       mapping.noIndukCol,
       mapping.namaCol,
       mapping.usernameCol,
       mapping.komentarCol,
-      mapping.utsQuizCol,
-      mapping.utsPraktikCol,
-      mapping.uasQuizCol,
-      mapping.uasPraktikCol,
     ].filter(Boolean),
   );
+  const pertemuanHeaderSet = new Set(mapping.pertemuanMap.map((p) => p.header));
+  const ujianHeaderSet = new Set(ujianMapList.map((u) => u.header));
 
   return (
     <Modal
@@ -533,7 +644,7 @@ export function GoogleSheetSyncModal({
                 <table className="w-full text-left text-xs">
                   <thead className="border-b border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400">
                     <tr>
-                      {inspectData.headers.slice(0, 10).map((h) => (
+                      {inspectData.headers.slice(0, 12).map((h) => (
                         <th key={h} className="px-3 py-2 font-medium whitespace-nowrap">
                           {h}
                         </th>
@@ -543,7 +654,7 @@ export function GoogleSheetSyncModal({
                   <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
                     {inspectData.rows.slice(0, 5).map((r, idx) => (
                       <tr key={idx}>
-                        {inspectData.headers.slice(0, 10).map((h) => (
+                        {inspectData.headers.slice(0, 12).map((h) => (
                           <td key={h} className="px-3 py-1.5 whitespace-nowrap text-slate-700 dark:text-slate-300">
                             {r[h] || "—"}
                           </td>
@@ -564,11 +675,11 @@ export function GoogleSheetSyncModal({
                 Pemetaan Kolom Adaptif
               </h3>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                Sesuaikan pasangan kolom jika spreadsheet memakai nama atau urutan kolom yang berbeda.
+                Sesuaikan kolom identitas, pertemuan, serta komponen ujian / assesmen jika format sheet berbeda antar mata kuliah.
               </p>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
                   Kolom Nama Santri (Wajib)
@@ -640,41 +751,63 @@ export function GoogleSheetSyncModal({
                   ))}
                 </select>
               </div>
+            </div>
 
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
-                  Kolom UTS / Ujian 1
-                </label>
-                <select
-                  value={mapping.utsQuizCol || ""}
-                  onChange={(e) => setMapping({ ...mapping, utsQuizCol: e.target.value || undefined })}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
-                >
-                  <option value="">(Tidak ada)</option>
-                  {allHeaders.map((h) => (
-                    <option key={`map-uts-${h}`} value={h}>
-                      {h}
-                    </option>
-                  ))}
-                </select>
+            <div>
+              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-medium text-slate-700 dark:text-slate-300">
+                  Kolom Nilai Ujian / Assesmen ({ujianMapList.length} dipilih)
+                </span>
+                <span className="text-slate-500 dark:text-slate-400">
+                  Centang kolom Ujian 1/2, UTS/UAS Quiz/Praktik, Assesmen, atau komponen kustom lainnya
+                </span>
               </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
-                  Kolom UAS / Ujian 2
-                </label>
-                <select
-                  value={mapping.uasQuizCol || ""}
-                  onChange={(e) => setMapping({ ...mapping, uasQuizCol: e.target.value || undefined })}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
-                >
-                  <option value="">(Tidak ada)</option>
-                  {allHeaders.map((h) => (
-                    <option key={`map-uas-${h}`} value={h}>
-                      {h}
-                    </option>
-                  ))}
-                </select>
+              <div className="max-h-48 divide-y divide-slate-200 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50 dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-950">
+                {allHeaders
+                  .filter((h) => !identityReservedHeaders.has(h) && !pertemuanHeaderSet.has(h))
+                  .map((h) => {
+                    const entry = ujianMapList.find((u) => u.header === h);
+                    const isStd = entry
+                      ? STANDARD_EXAM_KEYS.includes(entry.key as (typeof STANDARD_EXAM_KEYS)[number])
+                      : false;
+                    return (
+                      <div key={`um-${h}`} className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 text-xs">
+                        <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(entry)}
+                            onChange={() => toggleUjianHeader(h)}
+                          />
+                          <span className="truncate font-medium text-slate-800 dark:text-slate-200">
+                            {h}
+                          </span>
+                        </label>
+                        {entry && (
+                          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                            <select
+                              value={isStd ? entry.key : "custom"}
+                              onChange={(e) => updateUjianSlot(h, e.target.value)}
+                              aria-label={`Jenis ujian ${h}`}
+                              className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs dark:border-slate-700 dark:bg-slate-900"
+                            >
+                              <option value="uts_quiz">Ujian 1 / UTS Quiz</option>
+                              <option value="uts_praktik">UTS Praktik</option>
+                              <option value="uas_quiz">Ujian 2 / UAS Quiz</option>
+                              <option value="uas_praktik">UAS Praktik</option>
+                              <option value="custom">Assesmen / Kustom</option>
+                            </select>
+                            <input
+                              type="text"
+                              value={entry.label || ""}
+                              onChange={(e) => updateUjianLabel(h, e.target.value)}
+                              placeholder="Label tampilan"
+                              className="w-28 rounded border border-slate-300 bg-white px-2 py-0.5 text-xs dark:border-slate-700 dark:bg-slate-900"
+                            />
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
               </div>
             </div>
 
@@ -684,12 +817,12 @@ export function GoogleSheetSyncModal({
                   Kolom Nilai Pertemuan ({mapping.pertemuanMap.length} dipilih)
                 </span>
                 <span className="text-slate-500 dark:text-slate-400">
-                  Centang kolom nilai lalu atur nomor pertemuan P1..Pn
+                  Centang kolom tugas/pertemuan lalu atur nomor P1..Pn
                 </span>
               </div>
-              <div className="max-h-48 divide-y divide-slate-200 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50 dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-950">
+              <div className="max-h-44 divide-y divide-slate-200 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50 dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-950">
                 {allHeaders
-                  .filter((h) => !reservedHeaders.has(h))
+                  .filter((h) => !identityReservedHeaders.has(h) && !ujianHeaderSet.has(h))
                   .map((h) => {
                     const entry = mapping.pertemuanMap.find((p) => p.header === h);
                     return (

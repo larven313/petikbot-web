@@ -631,14 +631,35 @@ function buildPersonalSantriStats(
         }
 
         const ujian = found.ujian || {};
-        const examPairs: Array<[string, number | null | undefined]> = [
-          ["UTS Quiz", found.uts_quiz ?? ujian.uts_quiz],
-          ["UTS Praktik", found.uts_praktik ?? ujian.uts_praktik],
-          ["UAS Quiz", found.uas_quiz ?? ujian.uas_quiz],
-          ["UAS Praktik", found.uas_praktik ?? ujian.uas_praktik],
+        const mergedUjian: Record<string, number | null | undefined> = {
+          ...ujian,
+          uts_quiz: found.uts_quiz ?? ujian.uts_quiz,
+          uts_praktik: found.uts_praktik ?? ujian.uts_praktik,
+          uas_quiz: found.uas_quiz ?? ujian.uas_quiz,
+          uas_praktik: found.uas_praktik ?? ujian.uas_praktik,
+        };
+        const defaultExamLabels: Record<string, string> = {
+          uts_quiz: "UTS Quiz",
+          uts_praktik: "UTS Praktik",
+          uas_quiz: "UAS Quiz",
+          uas_praktik: "UAS Praktik",
+        };
+        const orderedExamKeys = [
+          "uts_quiz",
+          "uts_praktik",
+          "uas_quiz",
+          "uas_praktik",
+          ...Object.keys(mergedUjian).filter(
+            (k) => !["uts_quiz", "uts_praktik", "uas_quiz", "uas_praktik"].includes(k),
+          ),
         ];
-        for (const [label, val] of examPairs) {
+        for (const key of orderedExamKeys) {
+          const val = mergedUjian[key];
           if (val !== null && val !== undefined && !isNaN(Number(val))) {
+            const label =
+              m.ujian_labels?.[key] ||
+              defaultExamLabels[key] ||
+              key.replace(/_/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase());
             const num = Number(val);
             breakdown.push({
               key: label,
@@ -1408,6 +1429,108 @@ export function createApiRouter() {
       `@${req.adminUser!.username} → ${santri.nama} | ${matkul} ${kelasKey.toUpperCase()} P${pKey}: ${lama ?? "—"} → ${numNilai}`,
     );
     res.json({ ok: true, message: `Nilai P${pKey} ${santri.nama} disimpan (${lama ?? "—"} → ${numNilai}).` });
+  });
+
+  router.post("/nilai/ubah-ujian", async (req: AuthedRequest, res) => {
+    const { matkul, kelasKey, no_induk, no, examKey, examLabel, nilai, kirimNotif } = req.body || {};
+    const cleanTargetMatkul = String(matkul || "").trim();
+    const cleanTargetKelas = String(kelasKey || "").trim().toLowerCase();
+    const cleanLabel = String(examLabel || "").trim();
+    const rawKey = String(examKey || cleanLabel || "")
+      .toLowerCase()
+      .replace(/[^a-z0-9_]+/g, "_")
+      .replace(/^_+|_+$/g, "");
+
+    if (!cleanTargetMatkul || !cleanTargetKelas || !rawKey) {
+      return res.status(400).json({ ok: false, message: "Mata kuliah, kelas, dan nama komponen ujian wajib diisi." });
+    }
+
+    const rawVal = nilai === null || nilai === undefined ? "" : String(nilai).trim();
+    let parsedNilai: number | null = null;
+    if (rawVal !== "" && rawVal !== "-") {
+      const n = Number(rawVal);
+      if (isNaN(n) || n < 0 || n > 100) {
+        return res.status(400).json({ ok: false, message: "Nilai ujian harus di antara 0–100 (atau kosongkan untuk menghapus)." });
+      }
+      parsedNilai = n;
+    }
+
+    const db = getDb();
+    if (!isMatkulAllowedForUser(db, req.adminUser!, cleanTargetMatkul)) {
+      return res.status(403).json({
+        ok: false,
+        message: "Anda hanya dapat mengubah nilai mata kuliah yang Anda ampu (/matkulku).",
+      });
+    }
+
+    const m = db.nilai.find((x) => x.matkul.toLowerCase() === cleanTargetMatkul.toLowerCase());
+    let santri: SantriNilai | undefined;
+    for (const ko of m?.kelas || []) {
+      const arr = ko[cleanTargetKelas];
+      if (!Array.isArray(arr)) continue;
+      santri = arr.find((s) => (no_induk ? s.no_induk === no_induk : s.no === Number(no)));
+      if (santri) break;
+    }
+    if (!m || !santri) return res.status(404).json({ ok: false, message: "Santri tidak ditemukan." });
+
+    const defaultExamLabels: Record<string, string> = {
+      uts_quiz: "UTS Quiz",
+      uts_praktik: "UTS Praktik",
+      uas_quiz: "UAS Quiz",
+      uas_praktik: "UAS Praktik",
+    };
+    const finalLabel = cleanLabel || m.ujian_labels?.[rawKey] || defaultExamLabels[rawKey] || rawKey;
+
+    if (!santri.ujian) santri.ujian = {};
+    const lama =
+      santri.ujian[rawKey] ??
+      (rawKey === "uts_quiz"
+        ? santri.uts_quiz
+        : rawKey === "uts_praktik"
+          ? santri.uts_praktik
+          : rawKey === "uas_quiz"
+            ? santri.uas_quiz
+            : rawKey === "uas_praktik"
+              ? santri.uas_praktik
+              : null) ??
+      null;
+
+    santri.ujian[rawKey] = parsedNilai;
+    if (rawKey === "uts_quiz") santri.uts_quiz = parsedNilai;
+    else if (rawKey === "uts_praktik") santri.uts_praktik = parsedNilai;
+    else if (rawKey === "uas_quiz") santri.uas_quiz = parsedNilai;
+    else if (rawKey === "uas_praktik") santri.uas_praktik = parsedNilai;
+
+    m.ujian_labels = { ...(m.ujian_labels || {}), [rawKey]: finalLabel };
+    recalcAllNilai(db.nilai);
+
+    if (!kirimNotif) {
+      syncSnapshotForMatkulKelas(db, m.matkul, cleanTargetKelas);
+    } else if (parsedNilai !== null) {
+      const user = findUserForSantri(santri);
+      if (user) {
+        await dispatchTelegramMessage({
+          chatId: user.id,
+          targetLabel: user.username ? `@${user.username}` : `${santri.nama} (${ensureFallbackIdentity(user)})`,
+          type: "notif",
+          text:
+            `📚 <b>Pembaruan Nilai ${m.matkul}</b>\n\n` +
+            `<b>${finalLabel}</b>: ${lama ?? "—"} → <b>${parsedNilai}</b>\n` +
+            `📊 Rata-rata saat ini: <b>${santri["rata-rata"] ?? "-"} (${santri.huruf ?? "-"})</b>`,
+          userId: user.id,
+        });
+      }
+    }
+
+    saveDb();
+    writeLog(
+      "NILAI_UBAH_UJIAN",
+      `@${req.adminUser!.username} → ${santri.nama} | ${m.matkul} ${cleanTargetKelas.toUpperCase()} ${finalLabel}: ${lama ?? "—"} → ${parsedNilai ?? "—"}`,
+    );
+    res.json({
+      ok: true,
+      message: `Nilai ${finalLabel} ${santri.nama} disimpan (${lama ?? "—"} → ${parsedNilai ?? "—"}).`,
+    });
   });
 
   router.post("/nilai/komentar-massal", async (req: AuthedRequest, res) => {
@@ -2650,16 +2773,38 @@ export function createApiRouter() {
           .filter((item) => item.header && /^\d{1,2}$/.test(item.pKey))
       : [];
 
+    const cleanUjianMap = Array.isArray(reqMapping.ujianMap)
+      ? reqMapping.ujianMap
+          .map((item) => ({
+            header: String(item?.header || "").trim(),
+            key: String(item?.key || "")
+              .toLowerCase()
+              .replace(/[^a-z0-9_]+/g, "_")
+              .replace(/^_+|_+$/g, ""),
+            label: String(item?.label || "").trim() || undefined,
+          }))
+          .filter((item) => item.header && item.key)
+      : [];
+
+    const findUjianHeader = (k: string, fallback?: string) =>
+      cleanUjianMap.find((u) => u.key === k)?.header || (fallback ? String(fallback).trim() : undefined);
+
+    const utsQuizCol = findUjianHeader("uts_quiz", reqMapping.utsQuizCol);
+    const utsPraktikCol = findUjianHeader("uts_praktik", reqMapping.utsPraktikCol);
+    const uasQuizCol = findUjianHeader("uas_quiz", reqMapping.uasQuizCol);
+    const uasPraktikCol = findUjianHeader("uas_praktik", reqMapping.uasPraktikCol);
+
     const cleanMapping: NilaiSheetColumnMapping = {
       namaCol,
       ...(reqMapping.noCol ? { noCol: String(reqMapping.noCol).trim() } : {}),
       ...(reqMapping.noIndukCol ? { noIndukCol: String(reqMapping.noIndukCol).trim() } : {}),
       ...(reqMapping.usernameCol ? { usernameCol: String(reqMapping.usernameCol).trim() } : {}),
       ...(reqMapping.komentarCol ? { komentarCol: String(reqMapping.komentarCol).trim() } : {}),
-      ...(reqMapping.utsQuizCol ? { utsQuizCol: String(reqMapping.utsQuizCol).trim() } : {}),
-      ...(reqMapping.utsPraktikCol ? { utsPraktikCol: String(reqMapping.utsPraktikCol).trim() } : {}),
-      ...(reqMapping.uasQuizCol ? { uasQuizCol: String(reqMapping.uasQuizCol).trim() } : {}),
-      ...(reqMapping.uasPraktikCol ? { uasPraktikCol: String(reqMapping.uasPraktikCol).trim() } : {}),
+      ...(utsQuizCol ? { utsQuizCol } : {}),
+      ...(utsPraktikCol ? { utsPraktikCol } : {}),
+      ...(uasQuizCol ? { uasQuizCol } : {}),
+      ...(uasPraktikCol ? { uasPraktikCol } : {}),
+      ...(cleanUjianMap.length ? { ujianMap: cleanUjianMap } : {}),
       pertemuanMap: cleanPertemuanMap,
     };
 
