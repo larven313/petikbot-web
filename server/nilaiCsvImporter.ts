@@ -1,13 +1,14 @@
 import { recalcAllNilai, saveDb, writeLog } from "./store";
 import { dispatchTelegramMessage } from "./telegram";
 import { ensureFallbackIdentity, findBestBotUserForSantri } from "./usernameReminder";
-import type { BotDatabase, NilaiSheetColumnMapping, SantriNilai } from "./types";
+import type { BobotNilaiMatkul, BotDatabase, NilaiSheetColumnMapping, SantriNilai } from "./types";
 import type { SessionUser } from "./auth";
 
 export interface ParsedSpreadsheetResult {
   headers: string[];
   rows: Record<string, string>[];
   metadata?: { matkul?: string; dosen?: string; jumlahPertemuan?: number };
+  tugasWeightHint?: number;
   rawPreviewRows: string[][];
   detectedHeaderRow: number; // 1-based row index
 }
@@ -21,6 +22,13 @@ function normCell(v: string): string {
     .replace(/\r?\n/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+function extractPercentFromText(text: string): number | undefined {
+  const m = String(text || "").match(/\(?\s*(\d+(?:[.,]\d+)?)\s*%\s*\)?/);
+  if (!m) return undefined;
+  const val = Number(m[1].replace(",", "."));
+  return !isNaN(val) && val > 0 && val <= 100 ? val : undefined;
 }
 
 function normHeaderKey(h: string): string {
@@ -171,20 +179,38 @@ export function parseSpreadsheetCsv(
   const colCount = Math.max(primaryRow.length, hasSubHeader && nextRow ? nextRow.length : 0);
   const headers: string[] = [];
   const usedHeaderNames = new Map<string, number>();
+  let currentGroupPrimary = "";
+  let tugasWeightHint: number | undefined;
   for (let c = 0; c < colCount; c++) {
     const p = primaryRow[c] || "";
     const s = hasSubHeader && nextRow ? nextRow[c] || "" : "";
+    if (p) currentGroupPrimary = p;
     let hName = "";
     if (hasSubHeader) {
       if (/^\d{1,2}$/.test(s)) {
         hName = `P${s}`;
+        const pct = extractPercentFromText(p || currentGroupPrimary);
+        if (pct && tugasWeightHint === undefined) {
+          tugasWeightHint = pct;
+        }
       } else if (p && s && p.toLowerCase() !== s.toLowerCase()) {
         hName = `${p} (${s})`;
       } else {
         hName = p || s;
       }
+      if (SUMMARY_CELL_RE.test(s) && tugasWeightHint === undefined) {
+        const grp = p || currentGroupPrimary;
+        if (/(tugas|kuis|quiz|pertemuan|latihan|praktik)/i.test(grp)) {
+          const pct = extractPercentFromText(grp);
+          if (pct) tugasWeightHint = pct;
+        }
+      }
     } else {
       hName = p;
+      if (/(tugas|kuis|quiz|pertemuan|latihan)/i.test(p) && !/ujian|uts|uas|asses?men/i.test(p)) {
+        const pct = extractPercentFromText(p);
+        if (pct && tugasWeightHint === undefined) tugasWeightHint = pct;
+      }
     }
     if (!hName) hName = `Kolom_${c + 1}`;
     const count = usedHeaderNames.get(hName) || 0;
@@ -217,6 +243,7 @@ export function parseSpreadsheetCsv(
     headers,
     rows,
     metadata: Object.keys(metadata).length ? metadata : undefined,
+    ...(tugasWeightHint !== undefined ? { tugasWeightHint } : {}),
     rawPreviewRows,
     detectedHeaderRow: headerRowIdx + 1,
   };
@@ -254,7 +281,8 @@ const EXAM_HEADER_RE =
 export function autoDetectNilaiMapping(
   headers: string[],
   rows: Record<string, string>[],
-): NilaiSheetColumnMapping {
+  options?: { tugasWeightHint?: number },
+): NilaiSheetColumnMapping & { suggestedBobot?: BobotNilaiMatkul } {
   const findCol = (candidates: string[]) => headers.find((h) => candidates.includes(normHeaderKey(h)));
   const findColMatch = (re: RegExp) =>
     headers.find((h) => !SUMMARY_SKIP_RE.test(normHeaderKey(h)) && re.test(normHeaderKey(h)));
@@ -375,6 +403,63 @@ export function autoDetectNilaiMapping(
     }
   }
 
+  // Auto-detect percentage weights (e.g. "Tugas & Kuis (40%)", "Ujian 1 (30%)", "Ujian 2 (30%)")
+  let suggestedBobot: BobotNilaiMatkul | undefined;
+  let tugasPct = options?.tugasWeightHint;
+  if (tugasPct === undefined) {
+    for (const h of headers) {
+      const lc = normHeaderKey(h);
+      if (/(tugas|kuis|quiz|pertemuan)/i.test(lc) && !EXAM_HEADER_RE.test(lc)) {
+        const pct = extractPercentFromText(h);
+        if (pct) {
+          tugasPct = pct;
+          break;
+        }
+      }
+    }
+  }
+
+  const examWeights: Record<string, number> = {};
+  let examWeightSum = 0;
+  for (const uItem of ujianMap) {
+    const pct = extractPercentFromText(uItem.header);
+    if (pct) {
+      examWeights[uItem.key] = pct;
+      examWeightSum += pct;
+    }
+  }
+
+  if (tugasPct !== undefined && Object.keys(examWeights).length > 0) {
+    const total = tugasPct + examWeightSum;
+    if (total >= 50 && total <= 100.5) {
+      suggestedBobot = {
+        mode: "per_komponen",
+        tugasPersen: tugasPct,
+        komponenUjianPersen: examWeights,
+        bulatkanTugas: true,
+        desimal: 2,
+      };
+    }
+  } else if (tugasPct !== undefined) {
+    // Check summary header like "Rata-rata Ujian (45%)" or "Nilai Ujian (45%)"
+    for (const h of headers) {
+      const lc = normHeaderKey(h);
+      if (/^(?:rata[\s_-]*(?:rata)?\s+)?(?:nilai\s+)?(?:ujian|uts\s*[\/&+]\s*uas)/i.test(lc)) {
+        const pct = extractPercentFromText(h);
+        if (pct && tugasPct + pct >= 50 && tugasPct + pct <= 100.5) {
+          suggestedBobot = {
+            mode: "tugas_dan_ujian_avg",
+            tugasPersen: tugasPct,
+            ujianAvgPersen: pct,
+            bulatkanTugas: true,
+            desimal: 2,
+          };
+          break;
+        }
+      }
+    }
+  }
+
   return {
     namaCol,
     ...(noCol ? { noCol } : {}),
@@ -387,6 +472,7 @@ export function autoDetectNilaiMapping(
     ...(uasPraktikCol ? { uasPraktikCol } : {}),
     ujianMap,
     pertemuanMap,
+    ...(suggestedBobot ? { suggestedBobot } : {}),
   };
 }
 
@@ -404,6 +490,7 @@ export function syncSnapshotForMatkulKelas(db: BotDatabase, matkulName: string, 
       dosen: srcMatkul.dosen,
       jumlah_pertemuan: srcMatkul.jumlah_pertemuan,
       ...(srcMatkul.ujian_labels ? { ujian_labels: { ...srcMatkul.ujian_labels } } : {}),
+      ...(srcMatkul.bobot_nilai ? { bobot_nilai: JSON.parse(JSON.stringify(srcMatkul.bobot_nilai)) } : {}),
       kelas: [{ [kelasKey]: clonedArr }],
     };
     db.snapshotNilai.push(snapMatkul);
@@ -411,6 +498,11 @@ export function syncSnapshotForMatkulKelas(db: BotDatabase, matkulName: string, 
   }
   if (srcMatkul.ujian_labels) {
     snapMatkul.ujian_labels = { ...(snapMatkul.ujian_labels || {}), ...srcMatkul.ujian_labels };
+  }
+  if (srcMatkul.bobot_nilai) {
+    snapMatkul.bobot_nilai = JSON.parse(JSON.stringify(srcMatkul.bobot_nilai));
+  } else {
+    delete snapMatkul.bobot_nilai;
   }
   const snapKelasObj = snapMatkul.kelas.find((ko) => Array.isArray(ko[kelasKey]));
   if (snapKelasObj) {
@@ -448,12 +540,13 @@ export async function importNilaiFromCsvText(params: {
   const targetMatkul = params.matkul.trim();
   const targetKelas = kelasKey.trim().toLowerCase();
 
-  const { headers, rows, metadata } = parseSpreadsheetCsv(csvText, { headerRowHint });
+  const parsed = parseSpreadsheetCsv(csvText, { headerRowHint });
+  const { headers, rows, metadata, tugasWeightHint } = parsed;
   if (!headers.length || !rows.length) {
     return { ok: false, status: 400, message: "Tabel nilai kosong atau format header tidak valid." };
   }
 
-  const autoMap = autoDetectNilaiMapping(headers, rows);
+  const autoMap = autoDetectNilaiMapping(headers, rows, { tugasWeightHint });
   const colNama = mappingOverride?.namaCol && headers.includes(mappingOverride.namaCol)
     ? mappingOverride.namaCol
     : autoMap.namaCol;
@@ -563,6 +656,9 @@ export async function importNilaiFromCsvText(params: {
       nextLabels[uc.key] = uc.label;
     }
     m.ujian_labels = nextLabels;
+  }
+  if (!m.bobot_nilai && autoMap.suggestedBobot) {
+    m.bobot_nilai = autoMap.suggestedBobot;
   }
 
   let arr: SantriNilai[] | undefined;

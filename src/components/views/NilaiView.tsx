@@ -1,12 +1,121 @@
 import { useEffect, useState } from "react";
-import { Crosshair, FileSpreadsheet, Link2, MessageSquare, Plus, RefreshCw, Trash2, Upload, Users } from "lucide-react";
+import {
+  Crosshair,
+  FileSpreadsheet,
+  Link2,
+  MessageSquare,
+  Plus,
+  RefreshCw,
+  SlidersHorizontal,
+  Trash2,
+  Upload,
+  Users,
+} from "lucide-react";
 import { apiFetch } from "../../lib/api";
 import { isCurrentUserRecord, scrollToMarkedElement } from "../../lib/identity";
 import { SELF_ROW_CLASS, SelfMark } from "../SelfMark";
 import { Modal } from "../Modal";
 import { CsvImportModal } from "../CsvImportModal";
 import { GoogleSheetSyncModal } from "../GoogleSheetSyncModal";
-import type { MatkulNilai, NilaiSheetSource, SantriNilai, SessionUser } from "../../types";
+import type { BobotNilaiMatkul, MatkulNilai, NilaiSheetSource, SantriNilai, SessionUser } from "../../types";
+
+function scoreToHuruf(avg: number | null): string {
+  if (avg === null || isNaN(avg)) return "-";
+  if (avg >= 85) return "A";
+  if (avg >= 80) return "A-";
+  if (avg >= 75) return "B+";
+  if (avg >= 70) return "B";
+  if (avg >= 65) return "B-";
+  if (avg >= 60) return "C+";
+  if (avg >= 55) return "C";
+  if (avg >= 50) return "C-";
+  if (avg >= 40) return "D";
+  return "E";
+}
+
+function getSantriTugasNumericList(s: SantriNilai): number[] {
+  const nums: number[] = [];
+  for (const v of Object.values(s.nilai_pertemuan || {})) {
+    if (v?.nilai !== null && v?.nilai !== undefined && !isNaN(Number(v.nilai))) {
+      nums.push(Number(v.nilai));
+    }
+  }
+  return nums;
+}
+
+function getMergedUjianMap(s: SantriNilai): Record<string, number | null | undefined> {
+  const u = s.ujian || {};
+  return {
+    ...u,
+    uts_quiz: s.uts_quiz ?? u.uts_quiz ?? null,
+    uts_praktik: s.uts_praktik ?? u.uts_praktik ?? null,
+    uas_quiz: s.uas_quiz ?? u.uas_quiz ?? null,
+    uas_praktik: s.uas_praktik ?? u.uas_praktik ?? null,
+  };
+}
+
+function getSantriTugasSubtotal(s: SantriNilai, bulatkan?: boolean): number | null {
+  const nums = getSantriTugasNumericList(s);
+  if (!nums.length) return null;
+  const raw = nums.reduce((a, b) => a + b, 0) / nums.length;
+  return bulatkan ? Math.round(raw) : Math.round((raw + Number.EPSILON) * 100) / 100;
+}
+
+function getSantriUjianAvgDisplay(s: SantriNilai): number | null {
+  const merged = getMergedUjianMap(s);
+  const vals = Object.values(merged).filter(
+    (x): x is number => x !== null && x !== undefined && !isNaN(Number(x)),
+  );
+  if (!vals.length) return null;
+  return Math.round((vals.reduce((a, b) => a + b, 0) / vals.length + Number.EPSILON) * 100) / 100;
+}
+
+function previewSantriWeightedScore(s: SantriNilai, bobot: BobotNilaiMatkul): number | null {
+  const nums = getSantriTugasNumericList(s);
+  const merged = getMergedUjianMap(s);
+  const extra = Object.values(merged).filter(
+    (x): x is number => x !== null && x !== undefined && !isNaN(Number(x)),
+  );
+
+  if (bobot.mode === "rata_rata_semua") {
+    const all = [...nums, ...extra];
+    if (!all.length) return null;
+    return Math.round(all.reduce((a, b) => a + b, 0) / all.length);
+  }
+
+  const rawTugasAvg = nums.length > 0 ? nums.reduce((a, b) => a + b, 0) / nums.length : null;
+  const tugasScore =
+    rawTugasAvg !== null ? (bobot.bulatkanTugas ? Math.round(rawTugasAvg) : rawTugasAvg) : null;
+  const dec = Math.max(0, Math.min(2, bobot.desimal ?? 2));
+  const factor = 10 ** dec;
+
+  const buckets: Array<{ weight: number; score: number | null }> = [];
+  if (bobot.mode === "tugas_dan_ujian_avg") {
+    const ujianAvg = extra.length > 0 ? extra.reduce((a, b) => a + b, 0) / extra.length : null;
+    buckets.push({ weight: Number(bobot.tugasPersen) || 0, score: tugasScore });
+    buckets.push({ weight: Number(bobot.ujianAvgPersen) || 0, score: ujianAvg });
+  } else {
+    buckets.push({ weight: Number(bobot.tugasPersen) || 0, score: tugasScore });
+    for (const [k, w] of Object.entries(bobot.komponenUjianPersen || {})) {
+      const rv = merged[k];
+      const sv = rv !== null && rv !== undefined && !isNaN(Number(rv)) ? Number(rv) : null;
+      buckets.push({ weight: Number(w) || 0, score: sv });
+    }
+  }
+
+  if (!buckets.some((b) => b.score !== null && b.weight > 0)) return null;
+  if (bobot.kosongSebagaiNol) {
+    const totalW = buckets.reduce((sum, b) => sum + Math.max(0, b.weight), 0);
+    if (totalW <= 0) return null;
+    const weighted = buckets.reduce((sum, b) => sum + Math.max(0, b.weight) * (b.score ?? 0), 0);
+    return Math.round((weighted / totalW + Number.EPSILON) * factor) / factor;
+  }
+  const active = buckets.filter((b) => b.score !== null && b.weight > 0);
+  const activeW = active.reduce((sum, b) => sum + b.weight, 0);
+  if (activeW <= 0) return null;
+  const weighted = active.reduce((sum, b) => sum + b.weight * (b.score as number), 0);
+  return Math.round((weighted / activeW + Number.EPSILON) * factor) / factor;
+}
 
 interface NilaiViewProps {
   currentUser: SessionUser;
@@ -75,6 +184,18 @@ export function NilaiView({ currentUser, onToast, refreshTick, readOnly = false 
     kirimNotif: false,
     selectedIds: [],
   });
+
+  const [bobotModal, setBobotModal] = useState<{
+    matkul: string;
+    mode: BobotNilaiMatkul["mode"];
+    tugasPersen: string;
+    ujianAvgPersen: string;
+    komponenUjianPersen: Record<string, string>;
+    bulatkanTugas: boolean;
+    desimal: number;
+    kosongSebagaiNol: boolean;
+  } | null>(null);
+  const [savingBobot, setSavingBobot] = useState(false);
 
   async function loadData(focusTarget?: { matkul?: string; kelasKey?: string }) {
     setLoading(true);
@@ -331,6 +452,113 @@ export function NilaiView({ currentUser, onToast, refreshTick, readOnly = false 
     !readOnly && activeMatkulName && activeKelasKey
       ? findSheetFor(activeMatkulName, activeKelasKey)
       : null;
+
+  const activeBobot = currentMatkul?.bobot_nilai;
+  const isWeightedFormula = Boolean(activeBobot && activeBobot.mode !== "rata_rata_semua");
+
+  function describeActiveFormula(): string {
+    if (!activeBobot || activeBobot.mode === "rata_rata_semua") {
+      return "Rata-rata sederhana (semua pertemuan + ujian)";
+    }
+    if (activeBobot.mode === "tugas_dan_ujian_avg") {
+      return `${activeBobot.tugasPersen}% Tugas + ${activeBobot.ujianAvgPersen ?? 0}% Rata-rata Ujian`;
+    }
+    const parts = [`${activeBobot.tugasPersen}% Tugas`];
+    for (const [k, w] of Object.entries(activeBobot.komponenUjianPersen || {})) {
+      if (w > 0) {
+        const label =
+          examColumns.find((ec) => ec.key === k)?.label ||
+          currentMatkul?.ujian_labels?.[k] ||
+          DEFAULT_EXAM_LABELS[k] ||
+          k.replace(/_/g, " ");
+        parts.push(`${w}% ${label}`);
+      }
+    }
+    return parts.join(" + ");
+  }
+
+  function openBobotModal() {
+    const targetMatkulName = currentMatkul?.matkul || activeMatkulName;
+    if (!targetMatkulName) return;
+
+    const existing = currentMatkul?.bobot_nilai;
+    const examKeysForForm = [...new Set([
+      ...examColumns.map((ec) => ec.key),
+      ...Object.keys(existing?.komponenUjianPersen || {}),
+    ])];
+
+    const fallbackKeys = examKeysForForm.length > 0 ? examKeysForForm : ["uts_quiz", "uas_quiz"];
+    const defaultPerExam = fallbackKeys.length > 0 ? Math.round((60 / fallbackKeys.length) * 10) / 10 : 30;
+    const komponenStrMap: Record<string, string> = {};
+    for (const k of fallbackKeys) {
+      const savedW = existing?.komponenUjianPersen?.[k];
+      komponenStrMap[k] =
+        savedW !== undefined ? String(savedW) : existing?.mode === "per_komponen" ? "0" : String(defaultPerExam);
+    }
+
+    setBobotModal({
+      matkul: targetMatkulName,
+      mode: existing?.mode || "rata_rata_semua",
+      tugasPersen: existing ? String(existing.tugasPersen) : "40",
+      ujianAvgPersen:
+        existing?.ujianAvgPersen !== undefined ? String(existing.ujianAvgPersen) : "45",
+      komponenUjianPersen: komponenStrMap,
+      bulatkanTugas: existing?.bulatkanTugas ?? true,
+      desimal: existing?.desimal ?? 2,
+      kosongSebagaiNol: existing?.kosongSebagaiNol ?? false,
+    });
+  }
+
+  function buildBobotPayloadFromModal(m: NonNullable<typeof bobotModal>): BobotNilaiMatkul {
+    if (m.mode === "rata_rata_semua") {
+      return { mode: "rata_rata_semua", tugasPersen: 0 };
+    }
+    if (m.mode === "tugas_dan_ujian_avg") {
+      return {
+        mode: "tugas_dan_ujian_avg",
+        tugasPersen: Number(m.tugasPersen) || 0,
+        ujianAvgPersen: Number(m.ujianAvgPersen) || 0,
+        bulatkanTugas: m.bulatkanTugas,
+        desimal: m.desimal,
+        kosongSebagaiNol: m.kosongSebagaiNol,
+      };
+    }
+    const komponenUjianPersen: Record<string, number> = {};
+    for (const [k, v] of Object.entries(m.komponenUjianPersen)) {
+      const num = Number(v);
+      if (!isNaN(num) && num >= 0) komponenUjianPersen[k] = num;
+    }
+    return {
+      mode: "per_komponen",
+      tugasPersen: Number(m.tugasPersen) || 0,
+      komponenUjianPersen,
+      bulatkanTugas: m.bulatkanTugas,
+      desimal: m.desimal,
+      kosongSebagaiNol: m.kosongSebagaiNol,
+    };
+  }
+
+  async function handleSaveBobot() {
+    if (!bobotModal) return;
+    const payload = buildBobotPayloadFromModal(bobotModal);
+    setSavingBobot(true);
+    try {
+      const res = await apiFetch<{ ok: boolean; message: string }>("/api/nilai/bobot", {
+        method: "POST",
+        body: JSON.stringify({
+          matkul: bobotModal.matkul,
+          bobot: payload,
+        }),
+      });
+      onToast(res.message);
+      setBobotModal(null);
+      await loadData({ matkul: bobotModal.matkul, kelasKey: activeKelasKey });
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "Gagal menyimpan rumus bobot nilai", "err");
+    } finally {
+      setSavingBobot(false);
+    }
+  }
 
   function openBulkCommentModal() {
     const defaultPertemuan = pertemuanKeys[0] || "1";
@@ -763,6 +991,16 @@ export function NilaiView({ currentUser, onToast, refreshTick, readOnly = false 
                 <Link2 className="h-3.5 w-3.5" />
                 <span>{activeSheet ? "Atur Live Sheet" : "Live Spreadsheet"}</span>
               </button>
+              {activeMatkulName && (
+                <button
+                  type="button"
+                  onClick={openBobotModal}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  <span>Atur Rumus & Bobot</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => openCsvFor(activeMatkulName, activeKelasKey)}
@@ -905,6 +1143,35 @@ export function NilaiView({ currentUser, onToast, refreshTick, readOnly = false 
           </div>
         )}
 
+        {isWeightedFormula && activeBobot && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/50 px-5 py-2 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-400">
+            <div>
+              <span className="font-medium text-slate-800 dark:text-slate-200">
+                Rumus Nilai Akhir:
+              </span>{" "}
+              <span className="font-mono text-emerald-700 dark:text-emerald-400">
+                {describeActiveFormula()}
+              </span>
+              {" · "}
+              <span>
+                {activeBobot.bulatkanTugas ? "Rata tugas dibulatkan" : "Rata tugas tanpa pembulatan"}
+              </span>
+              {" · "}
+              <span className="tabular-nums">{activeBobot.desimal ?? 2} desimal</span>
+              {activeBobot.kosongSebagaiNol && " · Kosong dihitung 0"}
+            </div>
+            {!readOnly && (
+              <button
+                type="button"
+                onClick={openBobotModal}
+                className="text-xs font-medium text-emerald-700 hover:underline dark:text-emerald-400 whitespace-nowrap shrink-0"
+              >
+                Ubah Rumus
+              </button>
+            )}
+          </div>
+        )}
+
         {santriRows.length === 0 ? (
           <div className="px-6 py-12 text-center">
             <FileSpreadsheet className="mx-auto mb-3 h-9 w-9 text-slate-300 dark:text-slate-600" />
@@ -974,6 +1241,11 @@ export function NilaiView({ currentUser, onToast, refreshTick, readOnly = false 
                         P{p}
                       </th>
                     ))}
+                    {isWeightedFormula && (
+                      <th className="px-3 py-2.5 text-right font-medium text-sky-700 whitespace-nowrap dark:text-sky-400">
+                        Rata Tugas
+                      </th>
+                    )}
                     {examColumns.map((ec) => (
                       <th
                         key={`th-exam-${ec.key}`}
@@ -982,6 +1254,11 @@ export function NilaiView({ currentUser, onToast, refreshTick, readOnly = false 
                         {ec.label}
                       </th>
                     ))}
+                    {activeBobot?.mode === "tugas_dan_ujian_avg" && (
+                      <th className="px-3 py-2.5 text-right font-medium text-sky-700 whitespace-nowrap dark:text-sky-400">
+                        Rata Ujian
+                      </th>
+                    )}
                     <th className="px-4 py-2.5 text-right font-medium">Rata-rata</th>
                     <th className="px-4 py-2.5 text-center font-medium">Huruf</th>
                     <th className="px-4 py-2.5 text-right font-medium">Rank</th>
@@ -1062,6 +1339,11 @@ export function NilaiView({ currentUser, onToast, refreshTick, readOnly = false 
                             </td>
                           );
                         })}
+                        {isWeightedFormula && (
+                          <td className="px-3 py-2.5 text-right font-mono tabular-nums text-sky-700 dark:text-sky-400">
+                            {getSantriTugasSubtotal(s, activeBobot?.bulatkanTugas) ?? "—"}
+                          </td>
+                        )}
                         {examColumns.map((ec) => {
                           const val = getSantriExamValue(s, ec.key);
                           const hasVal = val !== null && val !== undefined;
@@ -1099,6 +1381,11 @@ export function NilaiView({ currentUser, onToast, refreshTick, readOnly = false 
                             </td>
                           );
                         })}
+                        {activeBobot?.mode === "tugas_dan_ujian_avg" && (
+                          <td className="px-3 py-2.5 text-right font-mono tabular-nums text-sky-700 dark:text-sky-400">
+                            {getSantriUjianAvgDisplay(s) ?? "—"}
+                          </td>
+                        )}
                         <td className="px-4 py-2.5 text-right font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
                           {s["rata-rata"] ?? "-"}
                         </td>
@@ -1574,6 +1861,332 @@ export function NilaiView({ currentUser, onToast, refreshTick, readOnly = false 
             </div>
           </div>
         )}
+      </Modal>
+
+      <Modal
+        open={Boolean(bobotModal)}
+        title={bobotModal ? `Atur Rumus & Bobot Nilai — ${bobotModal.matkul}` : ""}
+        onClose={() => setBobotModal(null)}
+        maxWidthClass="max-w-2xl"
+      >
+        {bobotModal && (() => {
+          const examFieldKeys = [
+            ...new Set([
+              ...examColumns.map((ec) => ec.key),
+              ...Object.keys(bobotModal.komponenUjianPersen),
+            ]),
+          ];
+          const draftBobot = buildBobotPayloadFromModal(bobotModal);
+          const totalWeight =
+            bobotModal.mode === "rata_rata_semua"
+              ? 100
+              : bobotModal.mode === "tugas_dan_ujian_avg"
+                ? (Number(bobotModal.tugasPersen) || 0) + (Number(bobotModal.ujianAvgPersen) || 0)
+                : (Number(bobotModal.tugasPersen) || 0) +
+                  Object.values(bobotModal.komponenUjianPersen).reduce(
+                    (s, v) => s + (Number(v) || 0),
+                    0,
+                  );
+          const weightValid = Math.abs(totalWeight - 100) < 0.01;
+          const sampleSantri = santriRows[0];
+          const sampleTugasAvg = sampleSantri
+            ? getSantriTugasSubtotal(sampleSantri, bobotModal.bulatkanTugas)
+            : null;
+          const sampleUjianAvg = sampleSantri ? getSantriUjianAvgDisplay(sampleSantri) : null;
+          const sampleFinal = sampleSantri
+            ? previewSantriWeightedScore(sampleSantri, draftBobot)
+            : null;
+
+          return (
+            <div className="space-y-4 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 dark:border-slate-800 dark:bg-slate-950">
+                <span className="font-medium text-slate-600 dark:text-slate-400">
+                  Preset Cepat:
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setBobotModal({
+                        ...bobotModal,
+                        mode: "rata_rata_semua",
+                        desimal: 0,
+                      })
+                    }
+                    className="rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    Rata-rata Biasa
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setBobotModal({
+                        ...bobotModal,
+                        mode: "tugas_dan_ujian_avg",
+                        tugasPersen: "55",
+                        ujianAvgPersen: "45",
+                        bulatkanTugas: true,
+                        desimal: 2,
+                      })
+                    }
+                    className="rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    55% Tugas + 45% Ujian
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const keys = examFieldKeys.length > 0 ? examFieldKeys : ["uts_quiz", "uas_quiz"];
+                      const nextMap: Record<string, string> = {};
+                      if (keys.length === 2) {
+                        nextMap[keys[0]] = "30";
+                        nextMap[keys[1]] = "30";
+                      } else {
+                        const split = Math.round((60 / keys.length) * 10) / 10;
+                        keys.forEach((k) => {
+                          nextMap[k] = String(split);
+                        });
+                      }
+                      setBobotModal({
+                        ...bobotModal,
+                        mode: "per_komponen",
+                        tugasPersen: "40",
+                        komponenUjianPersen: nextMap,
+                        bulatkanTugas: true,
+                        desimal: 2,
+                      });
+                    }}
+                    className="rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    40% Tugas + 30% Ujian 1 + 30% Ujian 2
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-slate-700 dark:text-slate-300">
+                  Metode Perhitungan Nilai Akhir
+                </label>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  {[
+                    {
+                      id: "rata_rata_semua" as const,
+                      title: "Rata-rata Sederhana",
+                      desc: "Semua P1..Pn + ujian dijumlah lalu dibagi rata",
+                    },
+                    {
+                      id: "tugas_dan_ujian_avg" as const,
+                      title: "Tugas % + Rata-rata Ujian %",
+                      desc: "Misal: (55% × Rata Tugas) + (45% × Rata Ujian)",
+                    },
+                    {
+                      id: "per_komponen" as const,
+                      title: "Per Komponen Ujian",
+                      desc: "Misal: 40% Tugas + 30% Ujian 1 + 30% Ujian 2",
+                    },
+                  ].map((opt) => {
+                    const active = bobotModal.mode === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setBobotModal({ ...bobotModal, mode: opt.id })}
+                        className={`rounded-lg border p-3 text-left transition-colors ${
+                          active
+                            ? "border-emerald-600 bg-emerald-50/70 dark:border-emerald-500 dark:bg-emerald-950/40"
+                            : "border-slate-200 bg-white hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:hover:bg-slate-900"
+                        }`}
+                      >
+                        <div className="font-semibold text-slate-900 dark:text-slate-100">
+                          {opt.title}
+                        </div>
+                        <div className="mt-1 leading-relaxed text-slate-500 dark:text-slate-400">
+                          {opt.desc}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {bobotModal.mode !== "rata_rata_semua" && (
+                <>
+                  <div className="rounded-lg border border-slate-200 p-4 dark:border-slate-800">
+                    <div className="mb-3 flex items-center justify-between gap-2">
+                      <span className="font-semibold text-slate-900 dark:text-slate-100">
+                        Bobot Persentase Penilaian
+                      </span>
+                      <span
+                        className={`font-mono font-semibold tabular-nums ${
+                          weightValid
+                            ? "text-emerald-700 dark:text-emerald-400"
+                            : totalWeight > 100.5
+                              ? "text-rose-600 dark:text-rose-400"
+                              : "text-amber-600 dark:text-amber-400"
+                        }`}
+                      >
+                        Total: {Math.round(totalWeight * 100) / 100}%
+                        {weightValid ? " (Pas 100%)" : " (Disarankan 100%)"}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block font-medium text-slate-600 dark:text-slate-400">
+                          Rata-rata Tugas / Pertemuan (P1..Pn) (%)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          step={0.5}
+                          value={bobotModal.tugasPersen}
+                          onChange={(e) =>
+                            setBobotModal({ ...bobotModal, tugasPersen: e.target.value })
+                          }
+                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm tabular-nums dark:border-slate-700 dark:bg-slate-950"
+                        />
+                      </div>
+
+                      {bobotModal.mode === "tugas_dan_ujian_avg" ? (
+                        <div>
+                          <label className="mb-1 block font-medium text-slate-600 dark:text-slate-400">
+                            Rata-rata Semua Ujian (%)
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            max={100}
+                            step={0.5}
+                            value={bobotModal.ujianAvgPersen}
+                            onChange={(e) =>
+                              setBobotModal({ ...bobotModal, ujianAvgPersen: e.target.value })
+                            }
+                            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm tabular-nums dark:border-slate-700 dark:bg-slate-950"
+                          />
+                        </div>
+                      ) : (
+                        examFieldKeys.map((k) => {
+                          const label =
+                            examColumns.find((ec) => ec.key === k)?.label ||
+                            currentMatkul?.ujian_labels?.[k] ||
+                            DEFAULT_EXAM_LABELS[k] ||
+                            k.replace(/_/g, " ");
+                          return (
+                            <div key={`bobot-ex-${k}`}>
+                              <label className="mb-1 block font-medium text-slate-600 dark:text-slate-400">
+                                {label} (%)
+                              </label>
+                              <input
+                                type="number"
+                                min={0}
+                                max={100}
+                                step={0.5}
+                                value={bobotModal.komponenUjianPersen[k] ?? "0"}
+                                onChange={(e) =>
+                                  setBobotModal({
+                                    ...bobotModal,
+                                    komponenUjianPersen: {
+                                      ...bobotModal.komponenUjianPersen,
+                                      [k]: e.target.value,
+                                    },
+                                  })
+                                }
+                                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm tabular-nums dark:border-slate-700 dark:bg-slate-950"
+                              />
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block font-medium text-slate-600 dark:text-slate-400">
+                        Angka Desimal Nilai Akhir
+                      </label>
+                      <select
+                        value={bobotModal.desimal}
+                        onChange={(e) =>
+                          setBobotModal({ ...bobotModal, desimal: Number(e.target.value) })
+                        }
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-950"
+                      >
+                        <option value={0}>0 desimal (contoh: 78)</option>
+                        <option value={1}>1 desimal (contoh: 77.7)</option>
+                        <option value={2}>2 desimal (contoh: 77.75)</option>
+                      </select>
+                    </div>
+                    <div className="flex flex-col justify-center space-y-2 pt-1">
+                      <label className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
+                        <input
+                          type="checkbox"
+                          checked={bobotModal.bulatkanTugas}
+                          onChange={(e) =>
+                            setBobotModal({ ...bobotModal, bulatkanTugas: e.target.checked })
+                          }
+                        />
+                        <span>Bulatkan rata-rata tugas (P1..Pn) ke bilangan bulat</span>
+                      </label>
+                      <label className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
+                        <input
+                          type="checkbox"
+                          checked={bobotModal.kosongSebagaiNol}
+                          onChange={(e) =>
+                            setBobotModal({ ...bobotModal, kosongSebagaiNol: e.target.checked })
+                          }
+                        />
+                        <span>Hitung komponen ujian yang masih kosong sebagai 0</span>
+                      </label>
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {sampleSantri && (
+                <div className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-950">
+                  <div className="font-medium text-slate-700 dark:text-slate-300">
+                    Pratinjau Perhitungan ({sampleSantri.nama})
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono tabular-nums text-slate-600 dark:text-slate-400">
+                    <span>Rata Tugas: {sampleTugasAvg ?? "—"}</span>
+                    {bobotModal.mode === "tugas_dan_ujian_avg" ? (
+                      <span>Rata Ujian: {sampleUjianAvg ?? "—"}</span>
+                    ) : (
+                      examColumns.map((ec) => (
+                        <span key={`prev-${ec.key}`}>
+                          {ec.label}: {getSantriExamValue(sampleSantri, ec.key) ?? "—"}
+                        </span>
+                      ))
+                    )}
+                    <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                      Hasil Akhir: {sampleFinal ?? "—"} ({scoreToHuruf(sampleFinal)})
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setBobotModal(null)}
+                  className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  disabled={savingBobot || totalWeight <= 0 || totalWeight > 100.5}
+                  onClick={handleSaveBobot}
+                  className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50 whitespace-nowrap shrink-0"
+                >
+                  {savingBobot ? "Menyimpan..." : "Simpan Rumus & Hitung Ulang"}
+                </button>
+              </div>
+            </div>
+          );
+        })()}
       </Modal>
     </div>
   );

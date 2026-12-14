@@ -6,6 +6,7 @@ import type {
   AdminEntry,
   AjarRequest,
   AssesmenSesi,
+  BobotNilaiMatkul,
   BotDatabase,
   BotGroup,
   BotSettings,
@@ -188,11 +189,38 @@ function normalizeNilaiList(rawList: unknown): MatkulNilai[] {
           )
         : undefined;
 
+    const rawBobot = m.bobot_nilai && typeof m.bobot_nilai === "object"
+      ? (m.bobot_nilai as Partial<BobotNilaiMatkul>)
+      : undefined;
+    const normalizedBobot: BobotNilaiMatkul | undefined = rawBobot
+      ? {
+          mode:
+            rawBobot.mode === "tugas_dan_ujian_avg" || rawBobot.mode === "per_komponen"
+              ? rawBobot.mode
+              : "rata_rata_semua",
+          tugasPersen: Number(rawBobot.tugasPersen) || 0,
+          ...(rawBobot.ujianAvgPersen !== undefined ? { ujianAvgPersen: Number(rawBobot.ujianAvgPersen) || 0 } : {}),
+          ...(rawBobot.komponenUjianPersen && typeof rawBobot.komponenUjianPersen === "object"
+            ? {
+                komponenUjianPersen: Object.fromEntries(
+                  Object.entries(rawBobot.komponenUjianPersen)
+                    .filter(([k, v]) => k && !isNaN(Number(v)))
+                    .map(([k, v]) => [k, Number(v)]),
+                ),
+              }
+            : {}),
+          ...(rawBobot.bulatkanTugas ? { bulatkanTugas: true } : {}),
+          ...(rawBobot.desimal !== undefined ? { desimal: Math.max(0, Math.min(2, Number(rawBobot.desimal) || 0)) } : {}),
+          ...(rawBobot.kosongSebagaiNol ? { kosongSebagaiNol: true } : {}),
+        }
+      : undefined;
+
     return {
       matkul: String(m.matkul || ""),
       dosen: String(m.dosen || ""),
       jumlah_pertemuan: typeof m.jumlah_pertemuan === "number" ? m.jumlah_pertemuan : undefined,
       ...(rawUjianLabels && Object.keys(rawUjianLabels).length ? { ujian_labels: rawUjianLabels } : {}),
+      ...(normalizedBobot ? { bobot_nilai: normalizedBobot } : {}),
       kelas,
     };
   });
@@ -205,6 +233,7 @@ function serializeNilaiList(list: MatkulNilai[]): { data: unknown[] } {
       dosen: m.dosen,
       ...(m.jumlah_pertemuan !== undefined ? { jumlah_pertemuan: m.jumlah_pertemuan } : {}),
       ...(m.ujian_labels && Object.keys(m.ujian_labels).length ? { ujian_labels: m.ujian_labels } : {}),
+      ...(m.bobot_nilai ? { bobot_nilai: m.bobot_nilai } : {}),
       kelas: m.kelas.map((ko) => {
         const out: Record<string, unknown[]> = {};
         for (const [kKey, arr] of Object.entries(ko)) {
@@ -849,7 +878,7 @@ export function normalizeDatabase(db: BotDatabase): BotDatabase {
   return db;
 }
 
-export function recalcSantri(s: SantriNilai) {
+export function recalcSantri(s: SantriNilai, bobot?: BobotNilaiMatkul) {
   const nums: number[] = [];
   for (const v of Object.values(s.nilai_pertemuan || {})) {
     if (v?.nilai !== null && v?.nilai !== undefined && !isNaN(Number(v.nilai))) {
@@ -867,13 +896,60 @@ export function recalcSantri(s: SantriNilai) {
   const extra = Object.values(mergedUjian).filter(
     (x): x is number => x !== null && x !== undefined && !isNaN(Number(x)),
   );
-  const all = [...nums, ...extra];
-  if (!all.length) {
+
+  let avg: number | null = null;
+
+  if (!bobot || bobot.mode === "rata_rata_semua") {
+    const all = [...nums, ...extra];
+    if (all.length > 0) {
+      avg = Math.round(all.reduce((a, b) => a + b, 0) / all.length);
+    }
+  } else {
+    const rawTugasAvg = nums.length > 0 ? nums.reduce((a, b) => a + b, 0) / nums.length : null;
+    const tugasScore =
+      rawTugasAvg !== null ? (bobot.bulatkanTugas ? Math.round(rawTugasAvg) : rawTugasAvg) : null;
+    const dec = Math.max(0, Math.min(2, bobot.desimal !== undefined ? Number(bobot.desimal) : 2));
+    const factor = 10 ** dec;
+
+    const buckets: Array<{ weight: number; score: number | null }> = [];
+    if (bobot.mode === "tugas_dan_ujian_avg") {
+      const ujianAvg = extra.length > 0 ? extra.reduce((a, b) => a + b, 0) / extra.length : null;
+      buckets.push({ weight: Number(bobot.tugasPersen) || 0, score: tugasScore });
+      buckets.push({ weight: Number(bobot.ujianAvgPersen) || 0, score: ujianAvg });
+    } else if (bobot.mode === "per_komponen") {
+      buckets.push({ weight: Number(bobot.tugasPersen) || 0, score: tugasScore });
+      for (const [examKey, weightVal] of Object.entries(bobot.komponenUjianPersen || {})) {
+        const rawVal = mergedUjian[examKey];
+        const scoreVal =
+          rawVal !== null && rawVal !== undefined && !isNaN(Number(rawVal)) ? Number(rawVal) : null;
+        buckets.push({ weight: Number(weightVal) || 0, score: scoreVal });
+      }
+    }
+
+    const hasAnyScore = buckets.some((b) => b.score !== null && b.weight > 0);
+    if (hasAnyScore) {
+      if (bobot.kosongSebagaiNol) {
+        const totalW = buckets.reduce((sum, b) => sum + Math.max(0, b.weight), 0);
+        if (totalW > 0) {
+          const weighted = buckets.reduce((sum, b) => sum + Math.max(0, b.weight) * (b.score ?? 0), 0);
+          avg = Math.round((weighted / totalW + Number.EPSILON) * factor) / factor;
+        }
+      } else {
+        const activeBuckets = buckets.filter((b) => b.score !== null && b.weight > 0);
+        const activeW = activeBuckets.reduce((sum, b) => sum + b.weight, 0);
+        if (activeW > 0) {
+          const weighted = activeBuckets.reduce((sum, b) => sum + b.weight * (b.score as number), 0);
+          avg = Math.round((weighted / activeW + Number.EPSILON) * factor) / factor;
+        }
+      }
+    }
+  }
+
+  if (avg === null) {
     s["rata-rata"] = null;
     s.huruf = null;
     return;
   }
-  const avg = Math.round(all.reduce((a, b) => a + b, 0) / all.length);
   s["rata-rata"] = avg;
   s.huruf =
     avg >= 85
@@ -902,7 +978,7 @@ export function recalcAllNilai(list: MatkulNilai[]) {
     for (const ko of m.kelas || []) {
       for (const arr of Object.values(ko)) {
         if (!Array.isArray(arr)) continue;
-        arr.forEach(recalcSantri);
+        arr.forEach((s) => recalcSantri(s, m.bobot_nilai));
         const sorted = [...arr].sort((a, b) => (b["rata-rata"] ?? -1) - (a["rata-rata"] ?? -1));
         sorted.forEach((s, idx) => {
           s.peringkat = s["rata-rata"] !== null && s["rata-rata"] !== undefined ? idx + 1 : null;

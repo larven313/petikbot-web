@@ -51,7 +51,14 @@ import {
   sendUsernameReminderToUser,
   syncNilaiUsernamesFromUsers,
 } from "./usernameReminder";
-import type { NilaiSheetColumnMapping, NilaiSheetSource, NotifMode, PresensiStatus, SantriNilai } from "./types";
+import type {
+  BobotNilaiMatkul,
+  NilaiSheetColumnMapping,
+  NilaiSheetSource,
+  NotifMode,
+  PresensiStatus,
+  SantriNilai,
+} from "./types";
 import { fetchGoogleSheetCsv, normalizeGoogleSheetCsvUrl } from "./googleSheets";
 import {
   autoDetectNilaiMapping,
@@ -1533,6 +1540,125 @@ export function createApiRouter() {
     });
   });
 
+  router.post("/nilai/bobot", (req: AuthedRequest, res) => {
+    const { matkul, bobot } = req.body || {};
+    const cleanTargetMatkul = String(matkul || "").trim();
+    if (!cleanTargetMatkul) {
+      return res.status(400).json({ ok: false, message: "Mata kuliah wajib dipilih." });
+    }
+
+    const db = getDb();
+    if (!isMatkulAllowedForUser(db, req.adminUser!, cleanTargetMatkul)) {
+      return res.status(403).json({
+        ok: false,
+        message: "Anda hanya dapat mengatur rumus nilai untuk mata kuliah yang Anda ampu (/matkulku).",
+      });
+    }
+
+    const raw = (bobot || {}) as Partial<BobotNilaiMatkul>;
+    const mode =
+      raw.mode === "tugas_dan_ujian_avg" || raw.mode === "per_komponen"
+        ? raw.mode
+        : "rata_rata_semua";
+
+    let nextBobot: BobotNilaiMatkul | undefined;
+    if (mode !== "rata_rata_semua") {
+      const tugasPersen = Number(raw.tugasPersen);
+      if (isNaN(tugasPersen) || tugasPersen < 0 || tugasPersen > 100) {
+        return res.status(400).json({ ok: false, message: "Bobot tugas harus berupa angka 0–100%." });
+      }
+      const desimalNum = Number(raw.desimal ?? 2);
+      const desimal = !isNaN(desimalNum) ? Math.max(0, Math.min(2, Math.round(desimalNum))) : 2;
+      const bulatkanTugas = Boolean(raw.bulatkanTugas);
+      const kosongSebagaiNol = Boolean(raw.kosongSebagaiNol);
+
+      if (mode === "tugas_dan_ujian_avg") {
+        const ujianAvgPersen = Number(raw.ujianAvgPersen);
+        if (isNaN(ujianAvgPersen) || ujianAvgPersen < 0 || ujianAvgPersen > 100) {
+          return res.status(400).json({ ok: false, message: "Bobot rata-rata ujian harus berupa angka 0–100%." });
+        }
+        const total = tugasPersen + ujianAvgPersen;
+        if (total <= 0 || total > 100.5) {
+          return res.status(400).json({ ok: false, message: "Total bobot tugas + rata-rata ujian harus di antara 1% dan 100%." });
+        }
+        nextBobot = {
+          mode,
+          tugasPersen,
+          ujianAvgPersen,
+          ...(bulatkanTugas ? { bulatkanTugas: true } : {}),
+          desimal,
+          ...(kosongSebagaiNol ? { kosongSebagaiNol: true } : {}),
+        };
+      } else {
+        const komponenEntries = Object.entries(raw.komponenUjianPersen || {})
+          .map(([k, v]) => [String(k).trim(), Number(v)] as const)
+          .filter(([k, v]) => Boolean(k) && !isNaN(v) && v >= 0 && v <= 100);
+        const komponenUjianPersen = Object.fromEntries(komponenEntries);
+        const ujianSum = komponenEntries.reduce((s, [, v]) => s + v, 0);
+        const total = tugasPersen + ujianSum;
+        if (total <= 0 || total > 100.5) {
+          return res.status(400).json({
+            ok: false,
+            message: "Total bobot tugas + komponen ujian harus di antara 1% dan 100%.",
+          });
+        }
+        nextBobot = {
+          mode,
+          tugasPersen,
+          komponenUjianPersen,
+          ...(bulatkanTugas ? { bulatkanTugas: true } : {}),
+          desimal,
+          ...(kosongSebagaiNol ? { kosongSebagaiNol: true } : {}),
+        };
+      }
+    }
+
+    let m = db.nilai.find((x) => x.matkul.toLowerCase() === cleanTargetMatkul.toLowerCase());
+    if (!m) {
+      m = {
+        matkul: cleanTargetMatkul,
+        dosen: req.adminUser!.displayName || `@${req.adminUser!.username}`,
+        kelas: [],
+      };
+      db.nilai.push(m);
+    }
+
+    if (nextBobot) {
+      m.bobot_nilai = nextBobot;
+    } else {
+      delete m.bobot_nilai;
+    }
+
+    recalcAllNilai(db.nilai);
+    for (const ko of m.kelas) {
+      for (const kKey of Object.keys(ko)) {
+        if (Array.isArray(ko[kKey])) {
+          syncSnapshotForMatkulKelas(db, m.matkul, kKey);
+        }
+      }
+    }
+
+    saveDb();
+    const summaryLabel = !nextBobot
+      ? "Rata-rata sederhana"
+      : nextBobot.mode === "tugas_dan_ujian_avg"
+        ? `Tugas ${nextBobot.tugasPersen}% + Rata-rata Ujian ${nextBobot.ujianAvgPersen ?? 0}%`
+        : `Tugas ${nextBobot.tugasPersen}% + ${Object.entries(nextBobot.komponenUjianPersen || {})
+            .map(([k, v]) => `${m?.ujian_labels?.[k] || k} ${v}%`)
+            .join(" + ")}`;
+
+    writeLog(
+      "NILAI_BOBOT",
+      `@${req.adminUser!.username} mengatur rumus nilai ${m.matkul}: ${summaryLabel}`,
+    );
+
+    res.json({
+      ok: true,
+      bobot_nilai: m.bobot_nilai || null,
+      message: `Rumus nilai ${m.matkul} disimpan (${summaryLabel}) dan peringkat diperbarui.`,
+    });
+  });
+
   router.post("/nilai/komentar-massal", async (req: AuthedRequest, res) => {
     const {
       matkul,
@@ -2702,7 +2828,9 @@ export function createApiRouter() {
       });
     }
 
-    const suggestedMapping = autoDetectNilaiMapping(parsed.headers, parsed.rows);
+    const suggestedMapping = autoDetectNilaiMapping(parsed.headers, parsed.rows, {
+      tugasWeightHint: parsed.tugasWeightHint,
+    });
     res.json({
       ok: true,
       exportCsvUrl: fetched.exportCsvUrl,
@@ -2712,6 +2840,7 @@ export function createApiRouter() {
       rawPreviewRows: parsed.rawPreviewRows,
       detectedHeaderRow: parsed.detectedHeaderRow,
       suggestedMapping,
+      ...(suggestedMapping.suggestedBobot ? { suggestedBobot: suggestedMapping.suggestedBobot } : {}),
       metadata: parsed.metadata,
     });
   });

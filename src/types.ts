@@ -325,11 +325,22 @@ export interface SantriNilai {
   peringkat?: number | null;
 }
 
+export interface BobotNilaiMatkul {
+  mode: "rata_rata_semua" | "tugas_dan_ujian_avg" | "per_komponen";
+  tugasPersen: number;
+  ujianAvgPersen?: number;
+  komponenUjianPersen?: Record<string, number>;
+  bulatkanTugas?: boolean;
+  desimal?: number;
+  kosongSebagaiNol?: boolean;
+}
+
 export interface MatkulNilai {
   matkul: string;
   dosen: string;
   jumlah_pertemuan?: number;
   ujian_labels?: Record<string, string>;
+  bobot_nilai?: BobotNilaiMatkul;
   kelas: Record<string, SantriNilai[]>[];
 }
 

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link2, RefreshCw, Search, Trash2, Unlink } from "lucide-react";
 import { apiFetch } from "../lib/api";
 import { Modal } from "./Modal";
-import type { NilaiSheetColumnMapping, NilaiSheetSource } from "../types";
+import type { BobotNilaiMatkul, NilaiSheetColumnMapping, NilaiSheetSource } from "../types";
 
 interface InspectResponse {
   ok: boolean;
@@ -13,6 +13,7 @@ interface InspectResponse {
   rawPreviewRows: string[][];
   detectedHeaderRow: number;
   suggestedMapping: NilaiSheetColumnMapping;
+  suggestedBobot?: BobotNilaiMatkul;
   metadata?: { matkul?: string; dosen?: string; jumlahPertemuan?: number };
 }
 
@@ -598,6 +599,20 @@ export function GoogleSheetSyncModal({
                 </button>
               )}
             </div>
+
+            {inspectData.suggestedBobot && (
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300">
+                <span className="font-semibold">Bobot nilai terdeteksi otomatis:</span>{" "}
+                {inspectData.suggestedBobot.mode === "tugas_dan_ujian_avg"
+                  ? `${inspectData.suggestedBobot.tugasPersen}% Tugas + ${inspectData.suggestedBobot.ujianAvgPersen ?? 0}% Rata-rata Ujian`
+                  : `${inspectData.suggestedBobot.tugasPersen}% Tugas + ${Object.entries(
+                      inspectData.suggestedBobot.komponenUjianPersen || {},
+                    )
+                      .map(([k, v]) => `${v}% ${k.replace(/_/g, " ")}`)
+                      .join(" + ")}`}{" "}
+                (akan diterapkan otomatis jika rumus matkul belum diatur).
+              </div>
+            )}
 
             {showRawRows && inspectData.rawPreviewRows.length > 0 && (
               <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
