@@ -17,6 +17,7 @@ import type {
   KelompokSesi,
   KlaimItem,
   MatkulNilai,
+  NilaiSheetSource,
   NotifMode,
   PoinSantri,
   PresensiEntri,
@@ -617,12 +618,13 @@ function loadFromNativeFiles(): BotDatabase {
     }
   }
 
-  // 13. web_state.json (logs, outbox, settings)
+  // 13. web_state.json (logs, outbox, settings, nilaiSheetSources)
   const webStateFile = path.join(DATA_DIR, "web_state.json");
   const webState = safeReadJson<{
     logs?: string[];
     outbox?: TelegramOutboxMessage[];
     settings?: BotSettings;
+    nilaiSheetSources?: NilaiSheetSource[];
   }>(webStateFile, {});
 
   return {
@@ -645,6 +647,7 @@ function loadFromNativeFiles(): BotDatabase {
     logs: Array.isArray(webState.logs) ? webState.logs : [],
     outbox: Array.isArray(webState.outbox) ? webState.outbox : [],
     settings: webState.settings || { dailyUsernameReminderEnabled: true },
+    nilaiSheetSources: Array.isArray(webState.nilaiSheetSources) ? webState.nilaiSheetSources : [],
   };
 }
 
@@ -742,6 +745,7 @@ function saveToNativeFiles(db: BotDatabase): void {
     logs: db.logs,
     outbox: db.outbox,
     settings: db.settings || { dailyUsernameReminderEnabled: true },
+    nilaiSheetSources: db.nilaiSheetSources || [],
   });
 }
 
@@ -769,6 +773,7 @@ function createFallbackSeed(): BotDatabase {
     logs: [],
     outbox: [],
     settings: { dailyUsernameReminderEnabled: true },
+    nilaiSheetSources: [],
   };
 }
 
@@ -776,6 +781,10 @@ export function normalizeDatabase(db: BotDatabase): BotDatabase {
   let dirty = false;
   if (!db.settings) {
     db.settings = { dailyUsernameReminderEnabled: true };
+    dirty = true;
+  }
+  if (!Array.isArray(db.nilaiSheetSources)) {
+    db.nilaiSheetSources = [];
     dirty = true;
   }
 

@@ -51,7 +51,15 @@ import {
   sendUsernameReminderToUser,
   syncNilaiUsernamesFromUsers,
 } from "./usernameReminder";
-import type { NotifMode, PresensiStatus, SantriNilai } from "./types";
+import type { NilaiSheetColumnMapping, NilaiSheetSource, NotifMode, PresensiStatus, SantriNilai } from "./types";
+import { fetchGoogleSheetCsv, normalizeGoogleSheetCsvUrl } from "./googleSheets";
+import {
+  autoDetectNilaiMapping,
+  importNilaiFromCsvText,
+  parseSpreadsheetCsv,
+  syncSnapshotForMatkulKelas,
+} from "./nilaiCsvImporter";
+import { syncSingleNilaiSheet } from "./sheetSyncRunner";
 
 const MODE_VALID: NotifMode[] = ["user_dan_grup", "user_saja", "grup_saja", "tidak"];
 
@@ -195,42 +203,7 @@ function getRosterSantriForKelas(db: ReturnType<typeof getDb>, rawKelasKey: stri
   return roster.map((r, idx) => ({ ...r, no: idx + 1 }));
 }
 
-function findBotUserForCsvRow(
-  db: ReturnType<typeof getDb>,
-  opts: { noInduk?: string; username?: string | null; nama: string },
-) {
-  return findBestBotUserForSantri(db, {
-    no_induk: opts.noInduk,
-    username: opts.username,
-    nama: opts.nama,
-  });
-}
 
-function syncSnapshotForMatkulKelas(db: ReturnType<typeof getDb>, matkulName: string, kelasKey: string) {
-  const srcMatkul = db.nilai.find((x) => x.matkul.toLowerCase() === matkulName.toLowerCase());
-  if (!srcMatkul) return;
-  const srcArr = srcMatkul.kelas.find((ko) => Array.isArray(ko[kelasKey]))?.[kelasKey];
-  if (!srcArr) return;
-  const clonedArr: SantriNilai[] = JSON.parse(JSON.stringify(srcArr));
-
-  let snapMatkul = db.snapshotNilai.find((x) => x.matkul.toLowerCase() === matkulName.toLowerCase());
-  if (!snapMatkul) {
-    snapMatkul = {
-      matkul: srcMatkul.matkul,
-      dosen: srcMatkul.dosen,
-      jumlah_pertemuan: srcMatkul.jumlah_pertemuan,
-      kelas: [{ [kelasKey]: clonedArr }],
-    };
-    db.snapshotNilai.push(snapMatkul);
-    return;
-  }
-  const snapKelasObj = snapMatkul.kelas.find((ko) => Array.isArray(ko[kelasKey]));
-  if (snapKelasObj) {
-    snapKelasObj[kelasKey] = clonedArr;
-  } else {
-    snapMatkul.kelas.push({ [kelasKey]: clonedArr });
-  }
-}
 
 function escapeCsvCell(val: string | number | null | undefined): string {
   const s = val === null || val === undefined ? "" : String(val);
@@ -2574,183 +2547,234 @@ export function createApiRouter() {
     res.json({ ok: true, data: getDb().jadwal });
   });
 
-  /* ── 10. IMPORT CSV (spreadsheet-to-json & csv-to-jadwal) ── */
-  function parseCsvRows(rawText: string): {
-    headers: string[];
-    rows: Record<string, string>[];
-    metadata?: { matkul?: string; dosen?: string; jumlahPertemuan?: number };
-  } {
-    const clean = String(rawText || "").replace(/^\uFEFF/, "").trim();
-    if (!clean) return { headers: [], rows: [] };
+  /* ── 10. IMPORT CSV & LIVE GOOGLE SHEETS ── */
+  router.get("/nilai/sheets", (req: AuthedRequest, res) => {
+    const db = getDb();
+    const sheets = (db.nilaiSheetSources || []).filter((s) =>
+      isMatkulAllowedForUser(db, req.adminUser!, s.matkul),
+    );
+    res.json({ ok: true, sheets });
+  });
 
-    const normCell = (v: string) =>
-      String(v || "")
-        .replace(/\r?\n/g, " ")
-        .replace(/\s+/g, " ")
-        .trim();
-
-    // Detect delimiter outside quotes
-    let inQ = false;
-    let commaCount = 0;
-    let semiCount = 0;
-    let lineHits = 0;
-    for (let i = 0; i < clean.length; i++) {
-      const ch = clean[i];
-      if (ch === '"') {
-        if (inQ && clean[i + 1] === '"') i++;
-        else inQ = !inQ;
-      } else if (!inQ) {
-        if (ch === ",") commaCount++;
-        else if (ch === ";") semiCount++;
-        else if (ch === "\n") {
-          lineHits++;
-          if (lineHits >= 10) break;
-        }
-      }
-    }
-    const delim = semiCount > commaCount ? ";" : ",";
-
-    // RFC-4180 matrix tokenizer (handles newlines inside quoted headers/cells)
-    const matrix: string[][] = [];
-    let currentRow: string[] = [];
-    let cur = "";
-    let inQuotes = false;
-    for (let i = 0; i < clean.length; i++) {
-      const ch = clean[i];
-      if (ch === '"') {
-        if (inQuotes && clean[i + 1] === '"') {
-          cur += '"';
-          i++;
-        } else {
-          inQuotes = !inQuotes;
-        }
-      } else if (ch === delim && !inQuotes) {
-        currentRow.push(cur.trim());
-        cur = "";
-      } else if ((ch === "\r" || ch === "\n") && !inQuotes) {
-        if (ch === "\r" && clean[i + 1] === "\n") i++;
-        currentRow.push(cur.trim());
-        matrix.push(currentRow);
-        currentRow = [];
-        cur = "";
-      } else {
-        cur += ch;
-      }
-    }
-    if (cur.length > 0 || currentRow.length > 0) {
-      currentRow.push(cur.trim());
-      matrix.push(currentRow);
-    }
-    if (!matrix.length) return { headers: [], rows: [] };
-
-    const namaHeaderRe =
-      /^(nama|nama[\s_.]*(santri|mahasantri|mahasiswa|siswa|peserta|lengkap)|mahasantri|name)$/i;
-    const summaryCellRe =
-      /^(rata-rata|rata2|average|jumlah|total|nilai terendah|nilai tertinggi|min|max)$/i;
-
-    let headerRowIdx = 0;
-    let namaColIdx = -1;
-    let foundStructuredHeader = false;
-    const scanLimit = Math.min(matrix.length, 25);
-    for (let r = 0; r < scanLimit; r++) {
-      const cells = matrix[r].map(normCell);
-      const nIdx = cells.findIndex((c) => namaHeaderRe.test(c));
-      if (nIdx !== -1) {
-        headerRowIdx = r;
-        namaColIdx = nIdx;
-        foundStructuredHeader = true;
-        break;
-      }
-      const lc = cells.map((c) => c.toLowerCase());
-      if (
-        lc.includes("hari") &&
-        (lc.includes("tanggal") || lc.includes("tgl")) &&
-        (lc.includes("mapel") || lc.includes("matkul") || lc.includes("mata kuliah"))
-      ) {
-        headerRowIdx = r;
-        foundStructuredHeader = true;
-        break;
-      }
+  router.post("/nilai/sheets/inspect", async (req: AuthedRequest, res) => {
+    const { sheetUrl, headerRowHint } = req.body || {};
+    const parsedHint =
+      headerRowHint !== undefined && headerRowHint !== null && headerRowHint !== ""
+        ? Number(headerRowHint)
+        : undefined;
+    if (parsedHint !== undefined && (!Number.isInteger(parsedHint) || parsedHint < 1 || parsedHint > 30)) {
+      return res.status(400).json({ ok: false, message: "Nomor baris header harus berupa angka 1–30." });
     }
 
-    const metadata: { matkul?: string; dosen?: string; jumlahPertemuan?: number } = {};
-    for (let r = 0; r < headerRowIdx; r++) {
-      const cells = matrix[r].map(normCell);
-      for (let c = 0; c < cells.length; c++) {
-        const key = cells[c].toLowerCase().replace(/[:]/g, "").trim();
-        if (!key) continue;
-        const nextVal = cells.slice(c + 1).find((v) => v.length > 0);
-        if (!nextVal) continue;
-        if ((key === "materi" || key === "mata kuliah" || key === "matkul") && !metadata.matkul) {
-          metadata.matkul = nextVal;
-        } else if ((key === "dosen" || key === "pengampu" || key === "dosen pengampu") && !metadata.dosen) {
-          metadata.dosen = nextVal;
-        } else if (key === "jumlah pertemuan" && !metadata.jumlahPertemuan) {
-          const parsed = parseInt(nextVal, 10);
-          if (!isNaN(parsed) && parsed > 0) metadata.jumlahPertemuan = parsed;
-        }
-      }
+    const fetched = await fetchGoogleSheetCsv(String(sheetUrl || ""));
+    if (!fetched.ok) {
+      return res.status(fetched.status).json({ ok: false, message: fetched.message });
     }
 
-    const primaryRow = matrix[headerRowIdx].map(normCell);
-    const nextRow = matrix[headerRowIdx + 1]?.map(normCell);
-    let hasSubHeader = false;
-    if (foundStructuredHeader && nextRow && namaColIdx !== -1) {
-      const namaNextEmpty = !nextRow[namaColIdx];
-      const hasNumericSubCols = nextRow.some((c) => /^\d{1,2}$/.test(c));
-      if (namaNextEmpty && hasNumericSubCols) {
-        hasSubHeader = true;
-      }
-    }
-
-    const colCount = Math.max(primaryRow.length, hasSubHeader && nextRow ? nextRow.length : 0);
-    const headers: string[] = [];
-    const usedHeaderNames = new Map<string, number>();
-    for (let c = 0; c < colCount; c++) {
-      const p = primaryRow[c] || "";
-      const s = hasSubHeader && nextRow ? nextRow[c] || "" : "";
-      let hName = "";
-      if (hasSubHeader) {
-        if (/^\d{1,2}$/.test(s)) {
-          hName = `P${s}`;
-        } else if (p && s && p.toLowerCase() !== s.toLowerCase()) {
-          hName = `${p} (${s})`;
-        } else {
-          hName = p || s;
-        }
-      } else {
-        hName = p;
-      }
-      if (!hName) hName = `Kolom_${c + 1}`;
-      const count = usedHeaderNames.get(hName) || 0;
-      usedHeaderNames.set(hName, count + 1);
-      headers.push(count > 0 ? `${hName}_${count + 1}` : hName);
-    }
-
-    const dataStartIdx = headerRowIdx + (hasSubHeader ? 2 : 1);
-    const rows: Record<string, string>[] = [];
-    for (let r = dataStartIdx; r < matrix.length; r++) {
-      const vals = matrix[r];
-      if (!vals || vals.every((v) => !v.trim())) continue;
-      if (namaColIdx !== -1) {
-        const namaVal = normCell(vals[namaColIdx] || "");
-        const hasSummary = vals.some((v) => summaryCellRe.test(normCell(v)));
-        if (!namaVal || summaryCellRe.test(namaVal) || (hasSummary && !namaVal)) {
-          continue;
-        }
-      }
-      const obj: Record<string, string> = {};
-      headers.forEach((h, idx) => {
-        obj[h] = (vals[idx] ?? "").trim();
+    const parsed = parseSpreadsheetCsv(fetched.csvText, { headerRowHint: parsedHint });
+    if (!parsed.headers.length) {
+      return res.status(400).json({
+        ok: false,
+        message: "Spreadsheet kosong atau header tabel tidak dapat dibaca.",
       });
-      rows.push(obj);
     }
 
-    return { headers, rows, metadata };
-  }
+    const suggestedMapping = autoDetectNilaiMapping(parsed.headers, parsed.rows);
+    res.json({
+      ok: true,
+      exportCsvUrl: fetched.exportCsvUrl,
+      headers: parsed.headers,
+      rows: parsed.rows.slice(0, 6),
+      totalRows: parsed.rows.length,
+      rawPreviewRows: parsed.rawPreviewRows,
+      detectedHeaderRow: parsed.detectedHeaderRow,
+      suggestedMapping,
+      metadata: parsed.metadata,
+    });
+  });
+
+  router.post("/nilai/sheets", async (req: AuthedRequest, res) => {
+    const {
+      id,
+      matkul,
+      kelasKey,
+      dosen,
+      sheetUrl,
+      autoSyncMinutes,
+      kirimNotif,
+      headerRowHint,
+      mapping,
+      enabled,
+      syncNow,
+    } = req.body || {};
+
+    const targetMatkul = String(matkul || "").trim();
+    const targetKelas = String(kelasKey || "").trim().toLowerCase();
+    const rawUrl = String(sheetUrl || "").trim();
+    if (!targetMatkul || !targetKelas || !rawUrl) {
+      return res.status(400).json({
+        ok: false,
+        message: "Mata kuliah, kelas, dan link Google Sheets wajib diisi.",
+      });
+    }
+
+    const db = getDb();
+    if (!isMatkulAllowedForUser(db, req.adminUser!, targetMatkul)) {
+      return res.status(403).json({
+        ok: false,
+        message:
+          "Anda hanya dapat menautkan spreadsheet untuk mata kuliah yang Anda ampu. Tambahkan terlebih dahulu di daftar Mata Kuliah yang Diampu (/matkulku).",
+      });
+    }
+
+    const normalized = normalizeGoogleSheetCsvUrl(rawUrl);
+    if (!normalized.ok) {
+      return res.status(400).json({ ok: false, message: normalized.message });
+    }
+
+    const reqMapping = (mapping || {}) as Partial<NilaiSheetColumnMapping>;
+    const namaCol = String(reqMapping.namaCol || "").trim();
+    if (!namaCol) {
+      return res.status(400).json({
+        ok: false,
+        message: "Kolom Nama Santri wajib dipilih di pemetaan kolom.",
+      });
+    }
+
+    const cleanPertemuanMap = Array.isArray(reqMapping.pertemuanMap)
+      ? reqMapping.pertemuanMap
+          .map((item) => ({
+            header: String(item?.header || "").trim(),
+            pKey: String(item?.pKey || "").replace(/^p/i, "").trim(),
+          }))
+          .filter((item) => item.header && /^\d{1,2}$/.test(item.pKey))
+      : [];
+
+    const cleanMapping: NilaiSheetColumnMapping = {
+      namaCol,
+      ...(reqMapping.noCol ? { noCol: String(reqMapping.noCol).trim() } : {}),
+      ...(reqMapping.noIndukCol ? { noIndukCol: String(reqMapping.noIndukCol).trim() } : {}),
+      ...(reqMapping.usernameCol ? { usernameCol: String(reqMapping.usernameCol).trim() } : {}),
+      ...(reqMapping.komentarCol ? { komentarCol: String(reqMapping.komentarCol).trim() } : {}),
+      ...(reqMapping.utsQuizCol ? { utsQuizCol: String(reqMapping.utsQuizCol).trim() } : {}),
+      ...(reqMapping.utsPraktikCol ? { utsPraktikCol: String(reqMapping.utsPraktikCol).trim() } : {}),
+      ...(reqMapping.uasQuizCol ? { uasQuizCol: String(reqMapping.uasQuizCol).trim() } : {}),
+      ...(reqMapping.uasPraktikCol ? { uasPraktikCol: String(reqMapping.uasPraktikCol).trim() } : {}),
+      pertemuanMap: cleanPertemuanMap,
+    };
+
+    const parsedHint =
+      headerRowHint !== undefined && headerRowHint !== null && headerRowHint !== ""
+        ? Number(headerRowHint)
+        : null;
+    const validIntervals = new Set([0, 5, 15, 30, 60]);
+    const intervalNum = Number(autoSyncMinutes);
+    const cleanInterval = validIntervals.has(intervalNum) ? intervalNum : 15;
+
+    if (!Array.isArray(db.nilaiSheetSources)) db.nilaiSheetSources = [];
+    const existingById = id ? db.nilaiSheetSources.find((s) => s.id === String(id)) : undefined;
+    const existingByPair = db.nilaiSheetSources.find(
+      (s) => s.matkul.toLowerCase() === targetMatkul.toLowerCase() && s.kelasKey.toLowerCase() === targetKelas,
+    );
+    const target = existingById || existingByPair;
+
+    const cleanDosen = resolveDosenDisplayName(db, req.adminUser!, typeof dosen === "string" ? dosen : undefined);
+    let savedSource: NilaiSheetSource;
+
+    if (target) {
+      target.matkul = targetMatkul;
+      target.kelasKey = targetKelas;
+      target.dosen = cleanDosen;
+      target.sheetUrl = rawUrl;
+      target.exportCsvUrl = normalized.exportCsvUrl;
+      target.headerRowHint = parsedHint && Number.isInteger(parsedHint) ? parsedHint : null;
+      target.mapping = cleanMapping;
+      target.autoSyncMinutes = cleanInterval;
+      target.enabled = enabled !== false;
+      target.kirimNotif = Boolean(kirimNotif);
+      target.updatedAt = Date.now();
+      savedSource = target;
+    } else {
+      savedSource = {
+        id: `sheet_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        matkul: targetMatkul,
+        kelasKey: targetKelas,
+        dosen: cleanDosen,
+        sheetUrl: rawUrl,
+        exportCsvUrl: normalized.exportCsvUrl,
+        headerRowHint: parsedHint && Number.isInteger(parsedHint) ? parsedHint : null,
+        mapping: cleanMapping,
+        autoSyncMinutes: cleanInterval,
+        enabled: enabled !== false,
+        kirimNotif: Boolean(kirimNotif),
+        createdBy: req.adminUser!.username,
+        updatedAt: Date.now(),
+        lastSyncedAt: null,
+        lastSyncStatus: null,
+        lastSyncSummary: null,
+        lastError: null,
+      };
+      db.nilaiSheetSources.push(savedSource);
+    }
+
+    saveDb();
+    writeLog(
+      "NILAI_SHEET_SAVE",
+      `@${req.adminUser!.username} menautkan Google Sheets untuk ${savedSource.matkul} (${savedSource.kelasKey.toUpperCase()})`,
+    );
+
+    let syncResult = null;
+    if (syncNow !== false) {
+      syncResult = await syncSingleNilaiSheet(savedSource, req.adminUser!.username, req.adminUser!.displayName);
+    }
+
+    res.json({
+      ok: true,
+      sheet: savedSource,
+      syncResult,
+    });
+  });
+
+  router.post("/nilai/sheets/:id/sync", async (req: AuthedRequest, res) => {
+    const db = getDb();
+    const source = (db.nilaiSheetSources || []).find((s) => s.id === req.params.id);
+    if (!source) {
+      return res.status(404).json({ ok: false, message: "Tautan spreadsheet tidak ditemukan." });
+    }
+    if (!isMatkulAllowedForUser(db, req.adminUser!, source.matkul)) {
+      return res.status(403).json({ ok: false, message: "Anda tidak memiliki izin untuk menyinkronkan mata kuliah ini." });
+    }
+
+    const result = await syncSingleNilaiSheet(source, req.adminUser!.username, req.adminUser!.displayName);
+    if (!result.ok) {
+      return res.status(result.status).json({ ok: false, message: result.message, sheet: source });
+    }
+    res.json({ ok: true, sheet: source, syncResult: result });
+  });
+
+  router.delete("/nilai/sheets/:id", (req: AuthedRequest, res) => {
+    const db = getDb();
+    const list = db.nilaiSheetSources || [];
+    const idx = list.findIndex((s) => s.id === req.params.id);
+    if (idx === -1) {
+      return res.status(404).json({ ok: false, message: "Tautan spreadsheet tidak ditemukan." });
+    }
+    const target = list[idx];
+    if (!isMatkulAllowedForUser(db, req.adminUser!, target.matkul)) {
+      return res.status(403).json({ ok: false, message: "Anda tidak memiliki izin untuk menghapus tautan mata kuliah ini." });
+    }
+    list.splice(idx, 1);
+    db.nilaiSheetSources = list;
+    saveDb();
+    writeLog(
+      "NILAI_SHEET_DELETE",
+      `@${req.adminUser!.username} memutus tautan Google Sheets untuk ${target.matkul} (${target.kelasKey.toUpperCase()})`,
+    );
+    res.json({ ok: true });
+  });
 
   router.post("/nilai/import-csv", async (req: AuthedRequest, res) => {
-    const { matkul, dosen, kelasKey, csvText, kirimNotif } = req.body || {};
+    const { matkul, dosen, kelasKey, csvText, kirimNotif, headerRowHint, mapping } = req.body || {};
     const targetMatkul = String(matkul || "").trim();
     const targetKelas = String(kelasKey || "").trim().toLowerCase();
     if (!targetMatkul || !targetKelas || !csvText) {
@@ -2766,227 +2790,25 @@ export function createApiRouter() {
       });
     }
 
-    const { headers, rows, metadata } = parseCsvRows(csvText);
-    if (!headers.length || !rows.length) {
-      return res.status(400).json({ ok: false, message: "File CSV kosong atau format header tidak valid." });
-    }
-
-    const normHeaderKey = (h: string) =>
-      h.toLowerCase().replace(/\r?\n/g, " ").replace(/\s+/g, " ").trim();
-
-    const findCol = (candidates: string[]) =>
-      headers.find((h) => candidates.includes(normHeaderKey(h)));
-
-    const findColMatch = (re: RegExp) => headers.find((h) => re.test(normHeaderKey(h)));
-
-    const colNo = findCol(["no", "no."]);
-    const colNoInduk = findCol(["no_induk", "no. induk", "no induk", "nim", "nis", "id"]);
-    const colNama =
-      findCol([
-        "nama",
-        "nama_santri",
-        "nama santri",
-        "nama_mahasantri",
-        "nama mahasantri",
-        "nama mahasiswa",
-        "nama siswa",
-        "nama peserta",
-        "nama lengkap",
-        "mahasantri",
-        "name",
-      ]) ||
-      findColMatch(/^nama[\s_.]*(santri|mahasantri|mahasiswa|siswa|peserta|lengkap)?$/i);
-    const colUser = findCol(["username", "telegram", "uname"]);
-    const colKomentarUmum = findCol(["komentar", "catatan", "comment"]);
-    const colUtsQuiz =
-      findCol(["uts_quiz", "uts quiz", "uts", "ujian 1"]) || findColMatch(/^ujian\s*1\b/i);
-    const colUtsPraktik = findCol(["uts_praktik", "uts praktik"]);
-    const colUasQuiz =
-      findCol(["uas_quiz", "uas quiz", "uas", "ujian 2"]) || findColMatch(/^ujian\s*2\b/i);
-    const colUasPraktik = findCol(["uas_praktik", "uas praktik"]);
-
-    if (!colNama) {
-      return res.status(400).json({
-        ok: false,
-        message: "Kolom nama santri tidak ditemukan di file CSV. Pastikan file memiliki kolom seperti 'Nama' atau 'Nama Santri'.",
-      });
-    }
-
-    const pertemuanCols: Array<{ header: string; pKey: string }> = [];
-    const komentarCols: Record<string, string> = {};
-    for (const h of headers) {
-      const lc = normHeaderKey(h);
-      const pMatch = lc.match(/^(?:p|pertemuan[\s_-]*)(\d+)$/i) || lc.match(/^(\d+)$/);
-      if (pMatch) {
-        pertemuanCols.push({ header: h, pKey: pMatch[1] });
-        continue;
-      }
-      const kMatch = lc.match(/^(?:k|komentar[\s_-]*p?|catatan[\s_-]*p?)(\d+)$/i);
-      if (kMatch) {
-        komentarCols[kMatch[1]] = h;
-      }
-    }
-
-    const effectiveDosen = String(dosen || "").trim() || metadata?.dosen || "";
-    let m = db.nilai.find((x) => x.matkul.toLowerCase() === targetMatkul.toLowerCase());
-    if (!m) {
-      const maxP = pertemuanCols.reduce((mx, c) => Math.max(mx, Number(c.pKey) || 0), 0);
-      const targetJumlahP = metadata?.jumlahPertemuan || (maxP > 0 ? Math.max(maxP, 14) : undefined);
-      m = {
-        matkul: targetMatkul,
-        dosen: resolveDosenDisplayName(db, req.adminUser!, effectiveDosen),
-        ...(targetJumlahP ? { jumlah_pertemuan: targetJumlahP } : {}),
-        kelas: [{ [targetKelas]: [] }],
-      };
-      db.nilai.push(m);
-    } else if (effectiveDosen && !m.dosen) {
-      m.dosen = effectiveDosen;
-    }
-
-    let arr: SantriNilai[] | undefined;
-    for (const ko of m.kelas) {
-      if (Array.isArray(ko[targetKelas])) {
-        arr = ko[targetKelas];
-        break;
-      }
-    }
-    if (!arr) {
-      arr = [];
-      m.kelas.push({ [targetKelas]: arr });
-    }
-
-    let addedCount = 0;
-    let updatedCount = 0;
-    let notified = 0;
-
-    for (let i = 0; i < rows.length; i++) {
-      const row = rows[i];
-      const nama = (row[colNama] || "").trim();
-      if (!nama) continue;
-
-      const noIndukRaw = colNoInduk ? (row[colNoInduk] || "").trim() : "";
-      const usernameRaw = colUser ? (row[colUser] || "").replace(/^@/, "").trim() || null : null;
-      const noVal = colNo ? parseInt(row[colNo], 10) : NaN;
-
-      const matchedUser = findBotUserForCsvRow(db, {
-        noInduk: noIndukRaw,
-        username: usernameRaw,
-        nama,
-      });
-      const resolvedNoInduk = noIndukRaw || matchedUser?.no_induk || "";
-      const resolvedUsername = matchedUser?.username || usernameRaw || null;
-
-      let santri = arr.find(
-        (s) =>
-          (resolvedNoInduk && s.no_induk === resolvedNoInduk) ||
-          (resolvedUsername && s.username && s.username.toLowerCase() === resolvedUsername.toLowerCase()) ||
-          s.nama.toLowerCase() === nama.toLowerCase(),
-      );
-
-      if (!santri) {
-        santri = {
-          no: !isNaN(noVal) ? noVal : arr.length + 1,
-          no_induk: resolvedNoInduk || `${Date.now().toString().slice(-6)}${i + 1}`,
-          nama,
-          username: resolvedUsername,
-          backup_id: matchedUser ? ensureFallbackIdentity(matchedUser) : null,
-          chat_id: matchedUser?.id || null,
-          nilai_pertemuan: {},
-          uts_quiz: null,
-          uts_praktik: null,
-          uas_quiz: null,
-          uas_praktik: null,
-        };
-        arr.push(santri);
-        addedCount++;
-      } else {
-        if (matchedUser) {
-          santri.chat_id = matchedUser.id;
-          santri.backup_id = ensureFallbackIdentity(matchedUser);
-          santri.username = matchedUser.username || usernameRaw || null;
-        } else if (resolvedUsername) {
-          santri.username = resolvedUsername;
-        }
-        if (!isNaN(noVal)) santri.no = noVal;
-        updatedCount++;
-      }
-
-      if (!santri.nilai_pertemuan) santri.nilai_pertemuan = {};
-      const changedNotes: string[] = [];
-      for (const pc of pertemuanCols) {
-        const rawScore = (row[pc.header] || "").replace(",", ".").trim();
-        const kCol = komentarCols[pc.pKey];
-        const rawKomen = kCol ? (row[kCol] || "").trim() : colKomentarUmum ? (row[colKomentarUmum] || "").trim() : undefined;
-        const oldScore = santri.nilai_pertemuan[pc.pKey]?.nilai ?? null;
-        const parsedScore = rawScore === "" || rawScore === "-" ? null : Number(rawScore);
-
-        if (parsedScore !== null && !isNaN(parsedScore)) {
-          const bounded = Math.max(0, Math.min(100, parsedScore));
-          santri.nilai_pertemuan[pc.pKey] = {
-            nilai: bounded,
-            komentar: rawKomen !== undefined ? rawKomen : santri.nilai_pertemuan[pc.pKey]?.komentar || "",
-          };
-          if (bounded !== oldScore) {
-            changedNotes.push(`P${pc.pKey}: ${oldScore ?? "—"} → <b>${bounded}</b>`);
-          }
-        } else if (rawKomen !== undefined) {
-          if (!santri.nilai_pertemuan[pc.pKey]) {
-            santri.nilai_pertemuan[pc.pKey] = { nilai: oldScore, komentar: rawKomen };
-          } else {
-            santri.nilai_pertemuan[pc.pKey].komentar = rawKomen;
-          }
-        }
-      }
-
-      const parseOpt = (col?: string) => {
-        if (!col) return undefined;
-        const v = (row[col] || "").replace(",", ".").trim();
-        if (v === "" || v === "-") return null;
-        const n = Number(v);
-        return isNaN(n) ? undefined : Math.max(0, Math.min(100, n));
-      };
-      const uq = parseOpt(colUtsQuiz);
-      const up = parseOpt(colUtsPraktik);
-      const aq = parseOpt(colUasQuiz);
-      const ap = parseOpt(colUasPraktik);
-      if (uq !== undefined) santri.uts_quiz = uq;
-      if (up !== undefined) santri.uts_praktik = up;
-      if (aq !== undefined) santri.uas_quiz = aq;
-      if (ap !== undefined) santri.uas_praktik = ap;
-
-      if (kirimNotif && changedNotes.length > 0) {
-        const u = findUserForSantri(santri);
-        if (u) {
-          await dispatchTelegramMessage({
-            chatId: u.id,
-            targetLabel: u.username ? `@${u.username}` : `${santri.nama} (${ensureFallbackIdentity(u)})`,
-            type: "notif",
-            text: `📥 <b>Update Nilai CSV — ${m.matkul}</b>\n${changedNotes.join("\n")}`,
-            userId: u.id,
-          });
-          notified++;
-        }
-      }
-    }
-
-    recalcAllNilai(db.nilai);
-    if (!kirimNotif) {
-      syncSnapshotForMatkulKelas(db, m.matkul, targetKelas);
-    }
-    saveDb();
-    writeLog(
-      "NILAI_IMPORT_CSV",
-      `@${req.adminUser!.username} mengimpor CSV ke ${m.matkul} (${targetKelas.toUpperCase()}): ${addedCount} baru, ${updatedCount} diperbarui`,
-    );
-    res.json({
-      ok: true,
-      matkul: m.matkul,
+    const result = await importNilaiFromCsvText({
+      db,
+      matkul: targetMatkul,
       kelasKey: targetKelas,
-      addedCount,
-      updatedCount,
-      notified,
-      totalRows: addedCount + updatedCount,
+      dosen: resolveDosenDisplayName(db, req.adminUser!, typeof dosen === "string" ? dosen : undefined),
+      actorUsername: req.adminUser!.username,
+      actorDisplayName: req.adminUser!.displayName,
+      csvText: String(csvText),
+      kirimNotif: Boolean(kirimNotif),
+      headerRowHint: headerRowHint ? Number(headerRowHint) : undefined,
+      mappingOverride: mapping,
+      sourceTag: "CSV",
     });
+
+    if (!result.ok) {
+      return res.status(result.status).json({ ok: false, message: result.message });
+    }
+
+    res.json(result);
   });
 
   router.post("/jadwal/import-csv", (req: AuthedRequest, res) => {
@@ -2997,7 +2819,7 @@ export function createApiRouter() {
       return res.status(400).json({ ok: false, message: "File CSV jadwal wajib diisi." });
     }
 
-    const { headers, rows } = parseCsvRows(csvText);
+    const { headers, rows } = parseSpreadsheetCsv(csvText);
     if (!headers.length || !rows.length) {
       return res.status(400).json({ ok: false, message: "File CSV kosong atau tidak valid." });
     }

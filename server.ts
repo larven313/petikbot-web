@@ -25,6 +25,7 @@ import {
   runDailyUsernameReminders,
 } from "./server/usernameReminder";
 import { recordError, registerAdminChatIdResolver } from "./server/errorLogger";
+import { runScheduledSheetSyncs } from "./server/sheetSyncRunner";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || process.env.WEB_PORT) || 3000;
@@ -302,6 +303,11 @@ async function startServer() {
   }, 4000);
   setInterval(() => {
     checkDailyReminders().catch((err) => console.error("Daily reminder check failed:", err));
+  }, 60000);
+
+  // Background live Google Sheets auto-sync scheduler (checks every 60s)
+  setInterval(() => {
+    runScheduledSheetSyncs().catch((err) => console.error("Scheduled sheet sync failed:", err));
   }, 60000);
 
   // Vite dev middleware or static production files

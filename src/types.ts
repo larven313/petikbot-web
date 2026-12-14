@@ -545,3 +545,36 @@ export interface JadwalJurusan {
     }>;
   }>;
 }
+
+export interface NilaiSheetColumnMapping {
+  namaCol: string;
+  noCol?: string;
+  noIndukCol?: string;
+  usernameCol?: string;
+  komentarCol?: string;
+  utsQuizCol?: string;
+  utsPraktikCol?: string;
+  uasQuizCol?: string;
+  uasPraktikCol?: string;
+  pertemuanMap: Array<{ header: string; pKey: string }>;
+}
+
+export interface NilaiSheetSource {
+  id: string;
+  matkul: string;
+  kelasKey: string;
+  dosen?: string;
+  sheetUrl: string;
+  exportCsvUrl: string;
+  autoSyncMinutes: number;
+  kirimNotif: boolean;
+  headerRowHint?: number | null;
+  mapping: NilaiSheetColumnMapping;
+  enabled: boolean;
+  lastSyncedAt?: number | null;
+  lastSyncStatus?: "ok" | "error" | null;
+  lastSyncSummary?: string | null;
+  lastError?: string | null;
+  createdBy: string;
+  updatedAt: number;
+}

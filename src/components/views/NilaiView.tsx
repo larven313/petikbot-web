@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { Crosshair, FileSpreadsheet, MessageSquare, Plus, RefreshCw, Trash2, Upload, Users } from "lucide-react";
+import { Crosshair, FileSpreadsheet, Link2, MessageSquare, Plus, RefreshCw, Trash2, Upload, Users } from "lucide-react";
 import { apiFetch } from "../../lib/api";
 import { isCurrentUserRecord, scrollToMarkedElement } from "../../lib/identity";
 import { SELF_ROW_CLASS, SelfMark } from "../SelfMark";
 import { Modal } from "../Modal";
 import { CsvImportModal } from "../CsvImportModal";
-import type { MatkulNilai, SantriNilai, SessionUser } from "../../types";
+import { GoogleSheetSyncModal } from "../GoogleSheetSyncModal";
+import type { MatkulNilai, NilaiSheetSource, SantriNilai, SessionUser } from "../../types";
 
 interface NilaiViewProps {
   currentUser: SessionUser;
@@ -29,6 +30,12 @@ export function NilaiView({ currentUser, onToast, refreshTick, readOnly = false 
   const [csvModalOpen, setCsvModalOpen] = useState(false);
   const [csvTargetMatkul, setCsvTargetMatkul] = useState<string | undefined>(undefined);
   const [csvTargetKelas, setCsvTargetKelas] = useState<string | undefined>(undefined);
+  const [sheetSources, setSheetSources] = useState<NilaiSheetSource[]>([]);
+  const [sheetModalOpen, setSheetModalOpen] = useState(false);
+  const [sheetTargetMatkul, setSheetTargetMatkul] = useState<string | undefined>(undefined);
+  const [sheetTargetKelas, setSheetTargetKelas] = useState<string | undefined>(undefined);
+  const [editingSheet, setEditingSheet] = useState<NilaiSheetSource | null>(null);
+  const [syncingSheetId, setSyncingSheetId] = useState<string | null>(null);
 
   const [editModal, setEditModal] = useState<{
     matkul: string;
@@ -78,16 +85,21 @@ export function NilaiView({ currentUser, onToast, refreshTick, readOnly = false 
       let loadedAllMapel = nRes.semuaMapel || [];
 
       if (!readOnly) {
-        const mRes = await apiFetch<{ ok: boolean; semuaMapel: string[]; ampu: string[] }>("/api/matkulku");
+        const [mRes, sRes] = await Promise.all([
+          apiFetch<{ ok: boolean; semuaMapel: string[]; ampu: string[] }>("/api/matkulku"),
+          apiFetch<{ ok: boolean; sheets: NilaiSheetSource[] }>("/api/nilai/sheets"),
+        ]);
         loadedAmpu = mRes.ampu;
         loadedAllMapel = mRes.semuaMapel;
         setSemuaMapel(mRes.semuaMapel);
         setAmpu(mRes.ampu);
+        setSheetSources(sRes.sheets || []);
         const availableToAdd = mRes.semuaMapel.filter((x) => !mRes.ampu.includes(x));
         setAddMapel(availableToAdd[0] || "");
       } else {
         setSemuaMapel(loadedAllMapel);
         setAmpu(loadedAmpu);
+        setSheetSources([]);
       }
 
       const selectableNames = readOnly
@@ -203,6 +215,50 @@ export function NilaiView({ currentUser, onToast, refreshTick, readOnly = false 
     setCsvTargetKelas(kelasKey ?? activeKelasKey);
     setCsvModalOpen(true);
   }
+
+  function findSheetFor(matkulName: string, kelasKey: string): NilaiSheetSource | null {
+    return (
+      sheetSources.find(
+        (s) =>
+          s.matkul.toLowerCase() === matkulName.toLowerCase() &&
+          s.kelasKey.toLowerCase() === kelasKey.toLowerCase(),
+      ) || null
+    );
+  }
+
+  function openSheetModalFor(matkulName?: string, kelasKey?: string) {
+    const mk = matkulName ?? activeMatkulName;
+    const kl = kelasKey ?? activeKelasKey;
+    setSheetTargetMatkul(mk);
+    setSheetTargetKelas(kl);
+    setEditingSheet(mk && kl ? findSheetFor(mk, kl) : null);
+    setSheetModalOpen(true);
+  }
+
+  async function handleSyncSheetNow(sheet: NilaiSheetSource) {
+    setSyncingSheetId(sheet.id);
+    try {
+      const res = await apiFetch<{
+        ok: boolean;
+        sheet: NilaiSheetSource;
+        syncResult: { summary: string; notified: number };
+      }>(`/api/nilai/sheets/${sheet.id}/sync`, { method: "POST" });
+      onToast(
+        `Sinkronisasi selesai (${sheet.matkul} · ${sheet.kelasKey.toUpperCase()}): ${res.syncResult.summary}`,
+      );
+      await loadData({ matkul: sheet.matkul, kelasKey: sheet.kelasKey });
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "Gagal menyinkronkan Google Sheets", "err");
+      await loadData({ matkul: sheet.matkul, kelasKey: sheet.kelasKey });
+    } finally {
+      setSyncingSheetId(null);
+    }
+  }
+
+  const activeSheet =
+    !readOnly && activeMatkulName && activeKelasKey
+      ? findSheetFor(activeMatkulName, activeKelasKey)
+      : null;
 
   function openBulkCommentModal() {
     const defaultPertemuan = pertemuanKeys[0] || "1";
@@ -459,6 +515,18 @@ export function NilaiView({ currentUser, onToast, refreshTick, readOnly = false 
                         onClick={() => {
                           setSelectedMatkulName(m);
                           setCheckedNoInduk([]);
+                          openSheetModalFor(m, kelasNames[0] || activeKelasKey);
+                        }}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-sky-700 hover:text-sky-800 dark:text-sky-400 dark:hover:text-sky-300 whitespace-nowrap shrink-0"
+                      >
+                        <Link2 className="h-3.5 w-3.5" />
+                        <span>Live Sheet</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedMatkulName(m);
+                          setCheckedNoInduk([]);
                           openCsvFor(m, kelasNames[0] || activeKelasKey);
                         }}
                         className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 hover:text-emerald-800 dark:text-emerald-400 dark:hover:text-emerald-300 whitespace-nowrap shrink-0"
@@ -580,6 +648,14 @@ export function NilaiView({ currentUser, onToast, refreshTick, readOnly = false 
               </button>
               <button
                 type="button"
+                onClick={() => openSheetModalFor(activeMatkulName, activeKelasKey)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
+              >
+                <Link2 className="h-3.5 w-3.5" />
+                <span>{activeSheet ? "Atur Live Sheet" : "Live Spreadsheet"}</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => openCsvFor(activeMatkulName, activeKelasKey)}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
               >
@@ -631,6 +707,71 @@ export function NilaiView({ currentUser, onToast, refreshTick, readOnly = false 
           )}
         </div>
 
+        {activeSheet && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50/70 px-5 py-2.5 text-xs dark:border-slate-800 dark:bg-slate-950/60">
+            <div className="min-w-0 space-y-0.5">
+              <div className="text-slate-700 dark:text-slate-300">
+                <span className="font-medium text-emerald-700 dark:text-emerald-400">
+                  Terhubung ke Google Sheets
+                </span>
+                {" · "}
+                <span>
+                  {activeSheet.enabled && activeSheet.autoSyncMinutes > 0
+                    ? `Auto-sync tiap ${activeSheet.autoSyncMinutes} menit`
+                    : "Sinkronisasi manual"}
+                </span>
+                {" · "}
+                <span className="tabular-nums text-slate-500 dark:text-slate-400">
+                  {activeSheet.lastSyncedAt
+                    ? `Terakhir sinkron ${new Date(activeSheet.lastSyncedAt).toLocaleString("id-ID", {
+                        day: "2-digit",
+                        month: "short",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}`
+                    : "Belum pernah disinkronkan"}
+                </span>
+                {activeSheet.lastSyncSummary && activeSheet.lastSyncStatus === "ok" && (
+                  <>
+                    {" · "}
+                    <span className="tabular-nums text-slate-500 dark:text-slate-400">
+                      {activeSheet.lastSyncSummary}
+                    </span>
+                  </>
+                )}
+              </div>
+              {activeSheet.lastSyncStatus === "error" && activeSheet.lastError && (
+                <div className="text-rose-600 dark:text-rose-400">
+                  Gagal sinkron terakhir: {activeSheet.lastError}
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={syncingSheetId === activeSheet.id}
+                onClick={() => handleSyncSheetNow(activeSheet)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50 whitespace-nowrap shrink-0"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${syncingSheetId === activeSheet.id ? "animate-spin" : ""}`}
+                />
+                <span>
+                  {syncingSheetId === activeSheet.id ? "Menyinkronkan..." : "Sinkronkan Live"}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => openSheetModalFor(activeSheet.matkul, activeSheet.kelasKey)}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
+              >
+                Atur Sheet
+              </button>
+            </div>
+          </div>
+        )}
+
         {santriRows.length === 0 ? (
           <div className="px-6 py-12 text-center">
             <FileSpreadsheet className="mx-auto mb-3 h-9 w-9 text-slate-300 dark:text-slate-600" />
@@ -640,14 +781,22 @@ export function NilaiView({ currentUser, onToast, refreshTick, readOnly = false 
             <p className="mx-auto mt-1.5 max-w-lg text-xs leading-relaxed text-slate-500 dark:text-slate-400">
               {readOnly
                 ? "Belum ada data nilai yang dipublikasikan untuk mata kuliah dan kelas ini."
-                : "Impor file CSV nilai untuk mengisi daftar nilai awal secara massal, atau muat roster santri kelas agar bisa menginput nilai langsung per pertemuan di tabel."}
+                : "Hubungkan Google Sheets agar nilai selalu sinkron otomatis, impor file CSV nilai, atau muat roster santri kelas untuk input manual per pertemuan."}
             </p>
             {!readOnly && activeMatkulName && (
               <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
                 <button
                   type="button"
-                  onClick={() => openCsvFor(activeMatkulName, activeKelasKey)}
+                  onClick={() => openSheetModalFor(activeMatkulName, activeKelasKey)}
                   className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 whitespace-nowrap shrink-0"
+                >
+                  <Link2 className="h-3.5 w-3.5" />
+                  <span>Hubungkan Google Sheets</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openCsvFor(activeMatkulName, activeKelasKey)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
                 >
                   <Upload className="h-3.5 w-3.5" />
                   <span>Import CSV {activeMatkulName}</span>
@@ -1070,6 +1219,19 @@ export function NilaiView({ currentUser, onToast, refreshTick, readOnly = false 
         existingKelasList={kelasKeys}
         defaultMatkul={csvTargetMatkul ?? activeMatkulName}
         defaultKelas={csvTargetKelas ?? activeKelasKey}
+        onToast={onToast}
+        onSuccess={(result) => loadData(result)}
+      />
+      <GoogleSheetSyncModal
+        open={sheetModalOpen}
+        onClose={() => setSheetModalOpen(false)}
+        existingMatkulList={nilaiList.map((m) => m.matkul)}
+        taughtMatkulList={ampu}
+        allMatkulList={semuaMapel}
+        existingKelasList={kelasKeys}
+        defaultMatkul={sheetTargetMatkul ?? activeMatkulName}
+        defaultKelas={sheetTargetKelas ?? activeKelasKey}
+        existingSheet={editingSheet}
         onToast={onToast}
         onSuccess={(result) => loadData(result)}
       />
