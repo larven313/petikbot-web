@@ -1,3 +1,27 @@
 {
-  "errors": []
+  "errors": [
+    {
+      "id": "err_1797212748541_6f2d",
+      "timestamp": 1797212748541,
+      "isoTime": "2026-12-14T01:45:48.541Z",
+      "source": "telegram",
+      "severity": "error",
+      "code": "OTP_DELIVERY_FAILED",
+      "route": "/api/auth/request-otp",
+      "method": "POST",
+      "message": "Gagal kirim OTP ke lawets (chat_id: 200051): Bad Request: chat not found",
+      "context": {
+        "inputIdentifier": "lawets",
+        "canonicalUsername": "lawets",
+        "role": "santri",
+        "chatId": 200051,
+        "isSyntheticPlaceholder": true,
+        "telegramError": "Bad Request: chat not found"
+      },
+      "fingerprint": "2e4bc2f78ec4",
+      "occurrences": 1,
+      "lastSeenAt": 1797212748541,
+      "resolved": false
+    }
+  ]
 }

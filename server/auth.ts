@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import type { Request, Response, NextFunction } from "express";
+import { recordError } from "./errorLogger";
 import { getDb, saveDb, writeLog } from "./store";
 import { dispatchTelegramMessage, isLiveTelegramConfigured } from "./telegram";
 import type { BotUser, SessionRole } from "./types";
@@ -146,16 +147,32 @@ function resolveLoginIdentity(rawIdentifier: string): {
   return null;
 }
 
+function mapOtpDeliveryErrorMessage(rawError: string | undefined, isSyntheticPlaceholder: boolean): string {
+  const err = String(rawError || "").trim();
+  if (isSyntheticPlaceholder || /chat not found|peer_id_invalid/i.test(err)) {
+    return "Kode OTP belum dapat dikirim karena akun Telegram Anda belum terhubung dengan bot. Silakan buka bot Telegram PeTIK, tekan Start (/start), lalu coba masuk lagi.";
+  }
+  if (/blocked by the user|user is deactivated/i.test(err)) {
+    return "Kode OTP tidak dapat dikirim karena bot Telegram sedang diblokir di akun Anda. Buka blokir bot PeTIK di Telegram terlebih dahulu, lalu coba lagi.";
+  }
+  if (/too many requests|429/i.test(err)) {
+    return "Layanan pengiriman kode OTP sedang sibuk. Silakan tunggu beberapa detik lalu coba lagi.";
+  }
+  return "Maaf, pengiriman kode OTP ke Telegram sedang mengalami gangguan. Silakan coba beberapa saat lagi atau hubungi admin.";
+}
+
 export async function requestOtp(rawUsername: string) {
   const uname = String(rawUsername || "").replace(/^@/, "").trim();
-  if (!uname) return { ok: false, status: 400, message: "Username Telegram, ID cadangan, atau NIM wajib diisi." };
+  if (!uname) {
+    return { ok: false, status: 400, message: "Masukkan username Telegram atau NIM Anda terlebih dahulu." };
+  }
 
   const identity = resolveLoginIdentity(uname);
   if (!identity) {
     return {
       ok: false,
       status: 404,
-      message: `Akun "${uname}" belum terdaftar sebagai Admin, Dosen, atau Santri di sistem bot.`,
+      message: `Akun "${uname}" belum terdaftar. Pastikan username Telegram atau NIM sudah benar, atau buka bot Telegram PeTIK lalu kirim /start terlebih dahulu.`,
     };
   }
 
@@ -164,7 +181,7 @@ export async function requestOtp(rawUsername: string) {
   const prev = otpStore.get(key);
   if (prev && Date.now() - prev.lastSent < 10 * 1000) {
     const sisa = Math.ceil((10 * 1000 - (Date.now() - prev.lastSent)) / 1000);
-    return { ok: false, status: 429, message: `Tunggu ${sisa} detik sebelum meminta OTP lagi.` };
+    return { ok: false, status: 429, message: `Anda baru saja meminta kode OTP. Tunggu ${sisa} detik lalu coba lagi.` };
   }
 
   const code = String(crypto.randomInt(100000, 999999));
@@ -196,6 +213,7 @@ export async function requestOtp(rawUsername: string) {
       `Berlaku selama <b>5 menit</b>.\n\n` +
       `⚠️ Jangan bagikan kode ini kepada siapapun.`,
     userId: user.id,
+    skipErrorLog: true,
   });
 
   const liveBot = isLiveTelegramConfigured();
@@ -204,10 +222,28 @@ export async function requestOtp(rawUsername: string) {
     liveBot && !dispatch.viaBotApi && isSyntheticPlaceholder && process.env.NODE_ENV !== "production";
 
   if (liveBot && !dispatch.viaBotApi && !allowDevPlaceholderFallback) {
-    const hint = isSyntheticPlaceholder
-      ? ` (Chat ID Telegram asli ${canonicalUsername} belum ada di users.json; kirim /start ke bot atau set ADMIN_CHAT_ID)`
-      : "";
-    return { ok: false, status: 500, message: `Gagal kirim OTP ke Telegram: ${dispatch.error || "API error"}${hint}` };
+    recordError({
+      source: "telegram",
+      severity: "error",
+      code: "OTP_DELIVERY_FAILED",
+      route: "/api/auth/request-otp",
+      method: "POST",
+      message: `Gagal kirim OTP ke ${canonicalUsername} (chat_id: ${user.id}): ${dispatch.error || "Unknown Telegram API error"}`,
+      context: {
+        inputIdentifier: uname,
+        canonicalUsername,
+        role,
+        chatId: user.id,
+        isSyntheticPlaceholder,
+        telegramError: dispatch.error || "Unknown error",
+      },
+    });
+
+    return {
+      ok: false,
+      status: isSyntheticPlaceholder ? 400 : 500,
+      message: mapOtpDeliveryErrorMessage(dispatch.error, isSyntheticPlaceholder),
+    };
   }
 
   return {
@@ -218,38 +254,49 @@ export async function requestOtp(rawUsername: string) {
     liveTelegramSent: dispatch.viaBotApi,
     previewOtp: !liveBot || allowDevPlaceholderFallback ? code : undefined,
     message: dispatch.viaBotApi
-      ? `Kode OTP 6 digit telah dikirim ke DM Telegram ${user.username ? `@${user.username}` : displayName}.`
+      ? `Kode OTP 6 digit telah dikirim ke pesan Telegram ${user.username ? `@${user.username}` : displayName}. Silakan periksa Telegram Anda.`
       : allowDevPlaceholderFallback
-        ? `Chat ID Telegram asli ${canonicalUsername} belum tersimpan di users.json (baru memakai data dari nilai/poin). Gunakan kode OTP preview di bawah untuk masuk.`
-        : `Mode preview lokal aktif (BOT_TOKEN belum diset di server). Gunakan kode OTP di bawah untuk masuk sebagai ${canonicalUsername}.`,
+        ? `Akun Telegram Anda belum terhubung langsung ke bot. Gunakan kode OTP pratinjau di bawah untuk masuk.`
+        : `Mode pratinjau lokal aktif. Gunakan kode OTP di bawah untuk masuk sebagai ${canonicalUsername}.`,
   };
 }
 
 export function verifyOtp(rawUsername: string, rawCode: string) {
   const uname = String(rawUsername || "").replace(/^@/, "").trim();
   const code = String(rawCode || "").trim();
+  if (!uname) return { ok: false, status: 400, message: "Masukkan username Telegram atau NIM Anda." };
+  if (!code) return { ok: false, status: 400, message: "Masukkan kode OTP 6 digit terlebih dahulu." };
+
   const identity = resolveLoginIdentity(uname);
-  if (!identity) return { ok: false, status: 403, message: "Akun tidak ditemukan." };
+  if (!identity) {
+    return { ok: false, status: 403, message: "Akun tidak ditemukan. Periksa kembali username Telegram atau NIM Anda." };
+  }
 
   const key = identity.canonicalUsername.toLowerCase();
   const entry = otpStore.get(key);
-  if (!entry) return { ok: false, status: 400, message: "Belum ada OTP aktif. Minta OTP terlebih dahulu." };
+  if (!entry) {
+    return {
+      ok: false,
+      status: 400,
+      message: "Kode OTP belum dibuat atau sudah tidak berlaku. Silakan minta kode OTP terlebih dahulu.",
+    };
+  }
   if (Date.now() > entry.exp) {
     otpStore.delete(key);
-    return { ok: false, status: 400, message: "Kode OTP sudah kedaluwarsa. Silakan minta ulang." };
+    return { ok: false, status: 400, message: "Kode OTP sudah kedaluwarsa (lebih dari 5 menit). Silakan minta kode OTP baru." };
   }
 
   entry.attempts += 1;
   if (entry.attempts > MAX_ATTEMPTS) {
     otpStore.delete(key);
-    return { ok: false, status: 429, message: "Terlalu banyak percobaan salah. Minta OTP baru." };
+    return { ok: false, status: 429, message: "Terlalu banyak percobaan salah. Silakan minta kode OTP baru." };
   }
 
   if (entry.code !== code) {
     return {
       ok: false,
       status: 401,
-      message: `Kode OTP salah (sisa percobaan: ${MAX_ATTEMPTS - entry.attempts}).`,
+      message: `Kode OTP yang Anda masukkan salah. Sisa percobaan: ${MAX_ATTEMPTS - entry.attempts} kali.`,
     };
   }
 
@@ -332,7 +379,7 @@ export interface AuthedRequest extends Request {
 export function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
   const user = getSessionUser(req);
   if (!user) {
-    return res.status(401).json({ ok: false, message: "Sesi berakhir, silakan login ulang." });
+    return res.status(401).json({ ok: false, message: "Sesi login Anda telah berakhir. Silakan masuk kembali." });
   }
   req.adminUser = user;
   next();
@@ -340,14 +387,14 @@ export function requireAuth(req: AuthedRequest, res: Response, next: NextFunctio
 
 export function requireStaff(req: AuthedRequest, res: Response, next: NextFunction) {
   if (!req.adminUser || req.adminUser.isSantri) {
-    return res.status(403).json({ ok: false, message: "Akses ditolak: fitur ini khusus Admin atau Dosen." });
+    return res.status(403).json({ ok: false, message: "Maaf, fitur ini hanya dapat diakses oleh Admin atau Dosen." });
   }
   next();
 }
 
 export function requireSuperAdmin(req: AuthedRequest, res: Response, next: NextFunction) {
   if (!req.adminUser?.isSuperAdmin) {
-    return res.status(403).json({ ok: false, message: "Akses ditolak: khusus Super Admin." });
+    return res.status(403).json({ ok: false, message: "Maaf, fitur ini hanya dapat diakses oleh Super Admin." });
   }
   next();
 }

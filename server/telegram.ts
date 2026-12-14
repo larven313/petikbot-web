@@ -12,6 +12,7 @@ interface DispatchOptions {
     inline_keyboard: TelegramOutboxButton[][];
   };
   userId?: number;
+  skipErrorLog?: boolean;
 }
 
 export function isLiveTelegramConfigured(): boolean {
@@ -86,7 +87,7 @@ export async function dispatchTelegramMessage(opts: DispatchOptions): Promise<{ 
 
   const numericChatId = Number(opts.chatId);
   const isSyntheticPlaceholder = Number.isFinite(numericChatId) && numericChatId > 0 && numericChatId < 1000000;
-  if (errorMsg && !isSyntheticPlaceholder) {
+  if (errorMsg && !isSyntheticPlaceholder && !opts.skipErrorLog) {
     recordError({
       source: "telegram",
       severity: "error",

@@ -7,6 +7,144 @@ import type { AiAgentLogEntry, AiApprovalRequest, ErrorLogEntry } from "./types"
 const ERROR_LOGS_FILE = path.join(DATA_DIR, "error_logs.json");
 const AI_LOGS_FILE = path.join(DATA_DIR, "ai_agent_logs.json");
 const AI_HANDOFF_JSON_FILE = path.join(DATA_DIR, "AI_HANDOFF_REPORT.json");
+const ALERT_COOLDOWN_MS = 15 * 60 * 1000;
+
+let adminChatIdResolver: (() => number[]) | null = null;
+const telegramAlertSentAt = new Map<string, number>();
+
+export function registerAdminChatIdResolver(fn: () => number[]): void {
+  adminChatIdResolver = fn;
+}
+
+function escapeHtml(raw: string): string {
+  return String(raw || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function parseChatIdEnv(raw?: string): number[] {
+  if (!raw) return [];
+  return raw
+    .split(",")
+    .map((s) => Number(s.trim()))
+    .filter((n) => Number.isFinite(n) && n !== 0 && (n < 0 || n >= 1000000));
+}
+
+function resolveAlertChatIds(): number[] {
+  const ids = new Set<number>([
+    ...parseChatIdEnv(process.env.ERROR_ALERT_CHAT_ID),
+    ...parseChatIdEnv(process.env.ADMIN_CHAT_ID),
+  ]);
+  if (adminChatIdResolver) {
+    try {
+      for (const id of adminChatIdResolver()) {
+        if (Number.isFinite(id) && id >= 1000000) {
+          ids.add(id);
+        }
+      }
+    } catch {
+      // ignore resolver error
+    }
+  }
+  return [...ids];
+}
+
+function logErrorToPm2(entry: ErrorLogEntry, isRepeat: boolean, stack?: string): void {
+  const prefix = isRepeat
+    ? `[PeTIK ERROR][REPEAT x${entry.occurrences}]`
+    : `[PeTIK ERROR][${entry.severity.toUpperCase()}]`;
+  const routePart = entry.route ? ` ${entry.method || "GET"} ${entry.route}` : "";
+  const codePart = entry.code ? ` (${entry.code})` : "";
+  const line = `${prefix}[${entry.source}] [${entry.id}]${codePart}${routePart} — ${entry.message}`;
+
+  if (entry.severity === "warn") {
+    console.warn(line);
+  } else {
+    console.error(line);
+  }
+  if (entry.context && Object.keys(entry.context).length > 0 && !isRepeat) {
+    try {
+      console.error(`[PeTIK ERROR CONTEXT][${entry.id}] ${JSON.stringify(entry.context)}`);
+    } catch {
+      // ignore non-serializable context
+    }
+  }
+  if (stack && !isRepeat) {
+    console.error(stack);
+  }
+}
+
+async function notifyAdminTelegramError(entry: ErrorLogEntry, isRepeat: boolean): Promise<void> {
+  const token = (process.env.BOT_TOKEN || "").trim();
+  if (!token || token === "ISI_DI_ENV" || !token.includes(":")) return;
+
+  const now = Date.now();
+  const lastAlert = telegramAlertSentAt.get(entry.fingerprint) || 0;
+  const cooldown = entry.severity === "critical" ? 60 * 1000 : ALERT_COOLDOWN_MS;
+  if (now - lastAlert < cooldown) return;
+
+  const chatIds = resolveAlertChatIds();
+  if (!chatIds.length) return;
+
+  telegramAlertSentAt.set(entry.fingerprint, now);
+
+  const wibTime = new Date(entry.lastSeenAt).toLocaleString("id-ID", {
+    timeZone: "Asia/Jakarta",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+
+  const severityEmoji = entry.severity === "critical" ? "🔥" : entry.severity === "warn" ? "⚠️" : "🚨";
+  const contextEntries = entry.context
+    ? Object.entries(entry.context)
+        .filter(([, v]) => v !== undefined && v !== null && v !== "")
+        .slice(0, 5)
+        .map(([k, v]) => `${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`)
+    : [];
+
+  const textLines = [
+    `${severityEmoji} <b>Log Error Sistem PeTIK</b>${isRepeat ? ` (Terulang x${entry.occurrences})` : ""}`,
+    `🆔 <code>${escapeHtml(entry.id)}</code> · <b>${escapeHtml(entry.severity.toUpperCase())}</b> (${escapeHtml(entry.source)})`,
+  ];
+  if (entry.code) textLines.push(`🏷 Kode: <code>${escapeHtml(entry.code)}</code>`);
+  if (entry.route) textLines.push(`📍 Route: <code>${escapeHtml(`${entry.method || "GET"} ${entry.route}`)}</code>`);
+  textLines.push(`📝 Detail: ${escapeHtml(entry.message.slice(0, 700))}`);
+  if (contextEntries.length) {
+    textLines.push(`🔎 Konteks: <code>${escapeHtml(contextEntries.join(" | ").slice(0, 350))}</code>`);
+  }
+  textLines.push(`🕒 <i>${escapeHtml(wibTime)} WIB</i>`);
+
+  const text = textLines.join("\n");
+
+  for (const chatId of chatIds) {
+    try {
+      const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chat_id: chatId,
+          text,
+          parse_mode: "HTML",
+          disable_web_page_preview: true,
+        }),
+      });
+      if (!res.ok) {
+        const body = await res.text().catch(() => "");
+        console.warn(`[PeTIK ERROR ALERT] Gagal kirim log error ke Telegram chat ${chatId}: HTTP ${res.status} ${body}`);
+      }
+    } catch (err) {
+      console.warn(
+        `[PeTIK ERROR ALERT] Gagal menghubungi Telegram untuk chat ${chatId}:`,
+        err instanceof Error ? err.message : err,
+      );
+    }
+  }
+}
 
 function ensureDir() {
   if (!fs.existsSync(DATA_DIR)) {
@@ -69,6 +207,7 @@ export interface RecordErrorInput {
   message: string;
   stack?: string;
   context?: Record<string, unknown>;
+  skipTelegramAlert?: boolean;
 }
 
 export function recordError(input: RecordErrorInput): ErrorLogEntry | null {
@@ -90,6 +229,10 @@ export function recordError(input: RecordErrorInput): ErrorLogEntry | null {
       if (input.stack && !existing.stack) existing.stack = String(input.stack).slice(0, 4000);
       if (input.context) existing.context = { ...(existing.context || {}), ...input.context };
       writeErrorStore(store);
+      logErrorToPm2(existing, true, input.stack);
+      if (!input.skipTelegramAlert) {
+        void notifyAdminTelegramError(existing, true);
+      }
       return existing;
     }
 
@@ -112,6 +255,10 @@ export function recordError(input: RecordErrorInput): ErrorLogEntry | null {
     };
     store.errors.unshift(entry);
     writeErrorStore(store);
+    logErrorToPm2(entry, false, input.stack);
+    if (!input.skipTelegramAlert) {
+      void notifyAdminTelegramError(entry, false);
+    }
     return entry;
   } catch {
     return null;

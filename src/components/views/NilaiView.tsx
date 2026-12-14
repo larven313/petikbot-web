@@ -1,17 +1,20 @@
 import { useEffect, useState } from "react";
-import { FileSpreadsheet, MessageSquare, Plus, RefreshCw, Trash2, Upload, Users } from "lucide-react";
+import { Crosshair, FileSpreadsheet, MessageSquare, Plus, RefreshCw, Trash2, Upload, Users } from "lucide-react";
 import { apiFetch } from "../../lib/api";
+import { isCurrentUserRecord, scrollToMarkedElement } from "../../lib/identity";
+import { SELF_ROW_CLASS, SelfMark } from "../SelfMark";
 import { Modal } from "../Modal";
 import { CsvImportModal } from "../CsvImportModal";
-import type { MatkulNilai, SantriNilai } from "../../types";
+import type { MatkulNilai, SantriNilai, SessionUser } from "../../types";
 
 interface NilaiViewProps {
+  currentUser: SessionUser;
   onToast: (msg: string, type?: "ok" | "err") => void;
   refreshTick: number;
   readOnly?: boolean;
 }
 
-export function NilaiView({ onToast, refreshTick, readOnly = false }: NilaiViewProps) {
+export function NilaiView({ currentUser, onToast, refreshTick, readOnly = false }: NilaiViewProps) {
   const [nilaiList, setNilaiList] = useState<MatkulNilai[]>([]);
   const [kelasTersedia, setKelasTersedia] = useState<string[]>(["ppw", "ppm", "psj"]);
   const [selectedMatkulName, setSelectedMatkulName] = useState("");
@@ -179,6 +182,7 @@ export function NilaiView({ onToast, refreshTick, readOnly = false }: NilaiViewP
   const visibleIds = santriRows.map((s) => s.no_induk);
   const selectedInView = checkedNoInduk.filter((id) => visibleIds.includes(id));
   const allChecked = visibleIds.length > 0 && selectedInView.length === visibleIds.length;
+  const hasSelfInNilaiRows = santriRows.some((s) => isCurrentUserRecord(currentUser, s));
 
   function toggleRowCheck(noInduk: string) {
     setCheckedNoInduk((prev) =>
@@ -541,6 +545,17 @@ export function NilaiView({ onToast, refreshTick, readOnly = false }: NilaiViewP
                 </button>
               ))}
             </div>
+
+            {hasSelfInNilaiRows && (
+              <button
+                type="button"
+                onClick={() => scrollToMarkedElement("nilai-self-row")}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100 dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-300 dark:hover:bg-emerald-950 whitespace-nowrap shrink-0"
+              >
+                <Crosshair className="h-3.5 w-3.5" />
+                <span>Ke Baris Saya</span>
+              </button>
+            )}
           </div>
 
           {!readOnly && (
@@ -685,12 +700,14 @@ export function NilaiView({ onToast, refreshTick, readOnly = false }: NilaiViewP
                 <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
                   {santriRows.map((s) => {
                     const isChecked = checkedNoInduk.includes(s.no_induk);
+                    const isSelf = isCurrentUserRecord(currentUser, s);
                     return (
                       <tr
                         key={s.no_induk}
+                        id={isSelf ? "nilai-self-row" : undefined}
                         className={
-                          isChecked
-                            ? "bg-emerald-50/70 dark:bg-emerald-950/25"
+                          isSelf || isChecked
+                            ? SELF_ROW_CLASS
                             : "hover:bg-slate-50 dark:hover:bg-slate-800/40"
                         }
                       >
@@ -707,6 +724,7 @@ export function NilaiView({ onToast, refreshTick, readOnly = false }: NilaiViewP
                         <td className="px-3 py-2.5 font-mono tabular-nums text-slate-500">{s.no}</td>
                         <td className="px-4 py-2.5 font-medium whitespace-nowrap text-slate-900 dark:text-slate-100">
                           {s.nama}
+                          {isSelf && <SelfMark />}
                         </td>
                         <td className="px-4 py-2.5 font-mono text-slate-500 dark:text-slate-400">
                           {s.username
@@ -809,7 +827,7 @@ export function NilaiView({ onToast, refreshTick, readOnly = false }: NilaiViewP
                   >
                     {santriRows.map((s) => (
                       <option key={s.no_induk} value={s.no_induk}>
-                        {s.no}. {s.nama}
+                        {s.no}. {s.nama}{isCurrentUserRecord(currentUser, s) ? " (Anda)" : ""}
                       </option>
                     ))}
                   </select>
@@ -830,7 +848,11 @@ export function NilaiView({ onToast, refreshTick, readOnly = false }: NilaiViewP
               </div>
             ) : (
               <div className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                Santri: <span className="font-semibold text-slate-900 dark:text-slate-100">{editModal.santri.nama}</span>
+                Santri:{" "}
+                <span className="font-semibold text-slate-900 dark:text-slate-100">
+                  {editModal.santri.nama}
+                  {isCurrentUserRecord(currentUser, editModal.santri) && <SelfMark />}
+                </span>
               </div>
             )}
 
@@ -965,12 +987,15 @@ export function NilaiView({ onToast, refreshTick, readOnly = false }: NilaiViewP
             <div className="max-h-48 divide-y divide-slate-200 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50 dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-950">
               {santriRows.map((s) => {
                 const checked = bulkModal.selectedIds.includes(s.no_induk);
+                const isSelf = isCurrentUserRecord(currentUser, s);
                 const curComment = s.nilai_pertemuan?.[bulkModal.pertemuan]?.komentar || "";
                 const curScore = s.nilai_pertemuan?.[bulkModal.pertemuan]?.nilai;
                 return (
                   <label
                     key={s.no_induk}
-                    className="flex cursor-pointer items-center justify-between gap-3 px-3 py-2 text-xs hover:bg-white dark:hover:bg-slate-900"
+                    className={`flex cursor-pointer items-center justify-between gap-3 px-3 py-2 text-xs ${
+                      isSelf ? SELF_ROW_CLASS : "hover:bg-white dark:hover:bg-slate-900"
+                    }`}
                   >
                     <span className="flex min-w-0 items-center gap-2">
                       <input
@@ -980,6 +1005,7 @@ export function NilaiView({ onToast, refreshTick, readOnly = false }: NilaiViewP
                       />
                       <span className="truncate font-medium text-slate-800 dark:text-slate-200">
                         {s.nama}
+                        {isSelf && <SelfMark />}
                       </span>
                       <span className="font-mono tabular-nums text-slate-400">
                         ({curScore ?? "—"})

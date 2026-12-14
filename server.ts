@@ -20,10 +20,20 @@ import {
   registerOrSyncTelegramUser,
   runDailyUsernameReminders,
 } from "./server/usernameReminder";
-import { recordError } from "./server/errorLogger";
+import { recordError, registerAdminChatIdResolver } from "./server/errorLogger";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || process.env.WEB_PORT) || 3000;
+
+registerAdminChatIdResolver(() => {
+  const db = getDb();
+  const superAdminUsernames = new Set(
+    db.admins.filter((a) => a.level === "superadmin").map((a) => a.username.toLowerCase()),
+  );
+  return db.users
+    .filter((u) => u.username && superAdminUsernames.has(u.username.toLowerCase()) && u.id >= 1000000)
+    .map((u) => u.id);
+});
 
 process.on("uncaughtException", (err) => {
   console.error("Uncaught exception:", err);
@@ -140,6 +150,15 @@ async function startServer() {
       }
     } catch (err) {
       console.error("Telegram webhook error:", err);
+      recordError({
+        source: "telegram",
+        severity: "error",
+        code: "WEBHOOK_HANDLER_ERROR",
+        route: "/api/telegram/webhook",
+        method: "POST",
+        message: err instanceof Error ? err.message : "Telegram webhook handler error",
+        stack: err instanceof Error ? err.stack : undefined,
+      });
     }
 
     res.json({ ok: true });
@@ -148,9 +167,14 @@ async function startServer() {
   // Protected API routes
   app.use("/api", requireAuth, createApiRouter());
 
-  // Global Express error handler — records all unhandled API errors to error_logs.json
-  app.use((err: Error, req: express.Request, res: express.Response, _next: express.NextFunction) => {
-    console.error("API error:", err);
+  // Global Express error handler — logs technical details to PM2/error_logs/Telegram, returns clean message to user
+  app.use((err: Error & { status?: number; type?: string }, req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    if (err instanceof SyntaxError && err.type === "entity.parse.failed") {
+      return res.status(400).json({
+        ok: false,
+        message: "Data yang dikirim tidak sesuai format. Silakan muat ulang halaman lalu coba lagi.",
+      });
+    }
     recordError({
       source: "server",
       severity: "error",
@@ -161,7 +185,10 @@ async function startServer() {
       stack: err?.stack,
     });
     if (!res.headersSent) {
-      res.status(500).json({ ok: false, message: err?.message || "Terjadi kesalahan internal server." });
+      res.status(500).json({
+        ok: false,
+        message: "Terjadi gangguan sementara pada sistem. Silakan coba beberapa saat lagi.",
+      });
     }
   });
 

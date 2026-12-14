@@ -1,15 +1,18 @@
 import { useEffect, useState } from "react";
 import { Download, Send, Check, X } from "lucide-react";
 import { apiFetch, formatDateWib } from "../../lib/api";
+import { isCurrentUserRecord, isSelfUsername } from "../../lib/identity";
 import { Modal } from "../Modal";
-import type { AjarRequest } from "../../types";
+import { SELF_ROW_CLASS, SelfMark } from "../SelfMark";
+import type { AjarRequest, SessionUser } from "../../types";
 
 interface AjarViewProps {
+  currentUser: SessionUser;
   onToast: (msg: string, type?: "ok" | "err") => void;
   refreshTick: number;
 }
 
-export function AjarView({ onToast, refreshTick }: AjarViewProps) {
+export function AjarView({ currentUser, onToast, refreshTick }: AjarViewProps) {
   const [list, setList] = useState<AjarRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [forms, setForms] = useState<Record<string, { poin: string; catatan: string; paksa: boolean }>>({});
@@ -100,11 +103,16 @@ export function AjarView({ onToast, refreshTick }: AjarViewProps) {
         const yaList = req.murid.filter((m) => m.status === "ya");
         const terbuka = req.status === "menunggu_konfirmasi" || req.status === "menunggu_keputusan";
         const f = forms[req.id] || { poin: "15", catatan: "", paksa: false };
+        const isSelfTeacher = isCurrentUserRecord(currentUser, req.pengajar);
 
         return (
           <section
             key={req.id}
-            className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
+            className={`rounded-xl border p-5 ${
+              isSelfTeacher
+                ? "border-emerald-300 bg-emerald-50/40 dark:border-emerald-800 dark:bg-emerald-950/20"
+                : "border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
+            }`}
           >
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
@@ -113,6 +121,7 @@ export function AjarView({ onToast, refreshTick }: AjarViewProps) {
                   <span className="font-mono text-xs font-normal text-slate-500">
                     @{req.pengajar.username}
                   </span>
+                  {isSelfTeacher && <SelfMark />}
                 </div>
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
                   <span>{req.matkul}</span>
@@ -168,12 +177,15 @@ export function AjarView({ onToast, refreshTick }: AjarViewProps) {
               </div>
               {yaList.length > 0 && (
                 <ul className="mt-2 space-y-1 text-xs text-slate-600 dark:text-slate-400">
-                  {yaList.map((m) => (
-                    <li key={m.username}>
-                      <span className="font-medium text-slate-800 dark:text-slate-200">{m.nama}</span>:{" "}
-                      {m.kesimpulan || "Terkonfirmasi"}
-                    </li>
-                  ))}
+                  {yaList.map((m) => {
+                    const isSelfMurid = isCurrentUserRecord(currentUser, m);
+                    return (
+                      <li key={m.username} className={isSelfMurid ? `${SELF_ROW_CLASS} rounded px-2 py-1` : undefined}>
+                        <span className="font-medium text-slate-800 dark:text-slate-200">{m.nama}</span>
+                        {isSelfMurid && <SelfMark />}: {m.kesimpulan || "Terkonfirmasi"}
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </div>
@@ -222,7 +234,8 @@ export function AjarView({ onToast, refreshTick }: AjarViewProps) {
               </div>
             ) : req.keputusan ? (
               <div className="mt-4 border-t border-slate-200 pt-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                Keputusan oleh <span className="font-mono">@{req.keputusan.oleh}</span>:{" "}
+                Keputusan oleh <span className="font-mono">@{req.keputusan.oleh}</span>
+                {isSelfUsername(currentUser, req.keputusan.oleh) && <SelfMark />}:{" "}
                 {req.keputusan.poin > 0 ? `+${req.keputusan.poin} poin` : "Ditolak"}
                 {req.keputusan.catatan ? ` · ${req.keputusan.catatan}` : ""}
               </div>
@@ -233,7 +246,11 @@ export function AjarView({ onToast, refreshTick }: AjarViewProps) {
 
       <Modal
         open={Boolean(rejectModal)}
-        title={rejectModal ? `Tolak Pengajuan — ${rejectModal.item.pengajar.nama}` : ""}
+        title={
+          rejectModal
+            ? `Tolak Pengajuan — ${rejectModal.item.pengajar.nama}${isCurrentUserRecord(currentUser, rejectModal.item.pengajar) ? " (Anda)" : ""}`
+            : ""
+        }
         onClose={() => setRejectModal(null)}
       >
         {rejectModal && (

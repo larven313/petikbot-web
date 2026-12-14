@@ -2390,7 +2390,16 @@ export function createApiRouter() {
     if (user.username) return res.status(400).json({ ok: false, message: `@${user.username} sudah memiliki username.` });
 
     const r = await sendUsernameReminderToUser(user, { force: true, triggeredBy: req.adminUser!.username });
-    if (!r.sent) return res.status(500).json({ ok: false, message: `Gagal mengirim notifikasi: ${r.reason}` });
+    if (!r.sent) {
+      const reason = String(r.reason || "");
+      const friendly =
+        /chat not found|dispatch_failed/i.test(reason)
+          ? "Notifikasi belum dapat dikirim karena santri ini belum memulai chat (/start) dengan bot Telegram."
+          : /blocked|deactivated/i.test(reason)
+            ? "Notifikasi tidak terkirim karena bot Telegram sedang diblokir oleh santri ini."
+            : "Notifikasi Telegram belum dapat dikirim saat ini. Pastikan bot aktif dan santri sudah mengirim /start.";
+      return res.status(500).json({ ok: false, message: friendly });
+    }
     res.json({ ok: true, user });
   });
 
@@ -2702,7 +2711,10 @@ export function createApiRouter() {
     const colUasPraktik = findCol(["uas_praktik", "uas praktik"]);
 
     if (!colNama) {
-      return res.status(400).json({ ok: false, message: "Kolom 'nama' tidak ditemukan di CSV." });
+      return res.status(400).json({
+        ok: false,
+        message: "Kolom nama santri tidak ditemukan di file CSV. Pastikan file memiliki kolom seperti 'Nama' atau 'Nama Santri'.",
+      });
     }
 
     const pertemuanCols: Array<{ header: string; pKey: string }> = [];
@@ -2981,6 +2993,14 @@ export function createApiRouter() {
     if (!cleanMsg) {
       return res.status(400).json({ ok: false, message: "Pesan error tidak boleh kosong." });
     }
+    const lowerNoise = `${cleanMsg}\n${typeof stack === "string" ? stack : ""}`.toLowerCase();
+    if (
+      lowerNoise.includes("websocket closed without opened") ||
+      lowerNoise.includes("failed to connect to websocket") ||
+      lowerNoise.includes("resizeobserver loop")
+    ) {
+      return res.json({ ok: true, id: null, ignored: true });
+    }
     const entry = recordError({
       source: "client",
       severity: severity === "critical" || severity === "warn" ? severity : "error",
@@ -3084,9 +3104,15 @@ export function createApiRouter() {
       errorId: typeof errorId === "string" && errorId ? errorId : undefined,
     });
     if (!result.ok) {
+      const rawErr = String(result.error || "");
+      const friendlyAiMsg = /GEMINI_API_KEY|API_KEY_INVALID|API key/i.test(rawErr)
+        ? "Layanan AI belum siap digunakan karena konfigurasi API key di server belum lengkap. Silakan hubungi admin."
+        : /quota|429|RESOURCE_EXHAUSTED/i.test(rawErr)
+          ? "Layanan AI sedang mencapai batas permintaan. Silakan coba lagi beberapa saat lagi."
+          : "Maaf, analisis AI sedang mengalami gangguan. Silakan coba lagi nanti.";
       return res.status(502).json({
         ok: false,
-        message: result.error || "Gagal memproses AI Agent Gemini.",
+        message: friendlyAiMsg,
         run: result.run,
       });
     }

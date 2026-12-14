@@ -10,7 +10,7 @@ interface LoginScreenProps {
 }
 
 export function LoginScreen({ onSuccess, dark, onToggleTheme }: LoginScreenProps) {
-  const [username, setUsername] = useState("sukmax31");
+  const [username, setUsername] = useState("");
   const [otpCode, setOtpCode] = useState("");
   const [step, setStep] = useState<"username" | "otp">("username");
   const [loading, setLoading] = useState(false);
@@ -38,7 +38,11 @@ export function LoginScreen({ onSuccess, dark, onToggleTheme }: LoginScreenProps
       if (res.previewOtp) setOtpCode(res.previewOtp);
       setStep("otp");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal mengirim OTP");
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Maaf, kode OTP belum dapat dikirim. Silakan coba beberapa saat lagi.",
+      );
     } finally {
       setLoading(false);
     }
@@ -55,7 +59,11 @@ export function LoginScreen({ onSuccess, dark, onToggleTheme }: LoginScreenProps
       });
       onSuccess(res.user);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Verifikasi OTP gagal");
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Verifikasi kode OTP belum berhasil. Periksa kembali kode Anda.",
+      );
     } finally {
       setLoading(false);
     }
@@ -84,12 +92,15 @@ export function LoginScreen({ onSuccess, dark, onToggleTheme }: LoginScreenProps
             Masuk ke Portal PeTIK Bot
           </h1>
           <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-400">
-            Autentikasi 2-langkah via Telegram untuk Admin, Dosen, dan Santri / User.
+            Autentikasi 2-langkah via Telegram untuk Admin, Dosen, dan Santri.
           </p>
         </div>
 
         {error && (
-          <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800 dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-200">
+          <div
+            role="alert"
+            className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs leading-relaxed text-rose-800 dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-200"
+          >
             {error}
           </div>
         )}
@@ -101,17 +112,21 @@ export function LoginScreen({ onSuccess, dark, onToggleTheme }: LoginScreenProps
                 htmlFor="otp-username"
                 className="mb-1.5 block text-xs font-medium text-slate-700 dark:text-slate-300"
               >
-                Username Telegram, ID Cadangan (user_/ptk_), atau NIM
+                Username Telegram atau NIM
               </label>
               <input
                 id="otp-username"
                 type="text"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="@sukmax31 atau @abdirahman_678"
+                placeholder="Contoh: @username_telegram atau NIM"
+                autoComplete="username"
                 required
                 className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
+              <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                Pastikan Anda sudah menekan Start (/start) di bot Telegram PeTIK agar kode OTP dapat dikirim.
+              </p>
             </div>
 
             <button
@@ -122,41 +137,6 @@ export function LoginScreen({ onSuccess, dark, onToggleTheme }: LoginScreenProps
               <Send className="h-4 w-4" />
               <span>{loading ? "Mengirim OTP..." : "Kirim Kode OTP via Telegram"}</span>
             </button>
-
-            <div className="border-t border-slate-200 pt-4 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-              <p className="font-medium text-slate-700 dark:text-slate-300">Akun cepat untuk uji peran:</p>
-              <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                <button
-                  type="button"
-                  onClick={() => setUsername("sukmax31")}
-                  className="font-mono text-emerald-700 hover:underline dark:text-emerald-400"
-                >
-                  @sukmax31
-                </button>
-                <span aria-hidden="true">·</span>
-                <span>Super Admin</span>
-                <span aria-hidden="true">/</span>
-                <button
-                  type="button"
-                  onClick={() => setUsername("abdirahman_678")}
-                  className="font-mono text-emerald-700 hover:underline dark:text-emerald-400"
-                >
-                  @abdirahman_678
-                </button>
-                <span aria-hidden="true">·</span>
-                <span>Santri</span>
-                <span aria-hidden="true">/</span>
-                <button
-                  type="button"
-                  onClick={() => setUsername("ptk_200008")}
-                  className="font-mono text-emerald-700 hover:underline dark:text-emerald-400"
-                >
-                  ptk_200008
-                </button>
-                <span aria-hidden="true">·</span>
-                <span>Cadangan</span>
-              </div>
-            </div>
           </form>
         ) : (
           <form onSubmit={handleVerifyOtp} className="space-y-4">

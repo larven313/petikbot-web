@@ -1,15 +1,18 @@
 import { useEffect, useState } from "react";
 import { Plus, Trash2, Star } from "lucide-react";
 import { apiFetch } from "../../lib/api";
+import { isCurrentUserRecord, isSelfUsername } from "../../lib/identity";
+import { SELF_ROW_CLASS, SelfMark } from "../SelfMark";
 import { Modal } from "../Modal";
-import type { KelompokSesi } from "../../types";
+import type { KelompokSesi, SessionUser } from "../../types";
 
 interface KelompokViewProps {
+  currentUser: SessionUser;
   onToast: (msg: string, type?: "ok" | "err") => void;
   refreshTick: number;
 }
 
-export function KelompokView({ onToast, refreshTick }: KelompokViewProps) {
+export function KelompokView({ currentUser, onToast, refreshTick }: KelompokViewProps) {
   const [sesiList, setSesiList] = useState<KelompokSesi[]>([]);
   const [kelasList, setKelasList] = useState<string[]>([]);
   const [matkulList, setMatkulList] = useState<string[]>([]);
@@ -203,6 +206,7 @@ export function KelompokView({ onToast, refreshTick }: KelompokViewProps) {
                   <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                     Mode {s.mode} · {s.kelas ? s.kelas.toUpperCase() : "Umum"} ·{" "}
                     <span className="font-mono">{s.id}</span> · Oleh @{s.dibuat_oleh}
+                    {isSelfUsername(currentUser, s.dibuat_oleh) && <SelfMark />}
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
@@ -226,31 +230,44 @@ export function KelompokView({ onToast, refreshTick }: KelompokViewProps) {
               </div>
 
               <div className="grid grid-cols-1 divide-y divide-slate-200 sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-3 dark:divide-slate-800">
-                {s.kelompok.map((k) => (
-                  <div key={k.no} className="p-4">
-                    <div className="mb-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                      {k.nama} ({k.anggota.length} anggota)
+                {s.kelompok.map((k) => {
+                  const hasSelfMember = k.anggota.some((a) => isCurrentUserRecord(currentUser, a));
+                  return (
+                    <div key={k.no} className="p-4">
+                      <div className="mb-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                        {k.nama} ({k.anggota.length} anggota)
+                        {hasSelfMember && <SelfMark label="Kelompok Anda" />}
+                      </div>
+                      {k.anggota.length ? (
+                        <ol className="space-y-1 text-xs text-slate-700 dark:text-slate-300">
+                          {k.anggota.map((a, idx) => {
+                            const isSelf = isCurrentUserRecord(currentUser, a);
+                            return (
+                              <li
+                                key={idx}
+                                className={`flex items-center justify-between gap-2 ${
+                                  isSelf ? `rounded px-1.5 py-0.5 font-medium text-slate-900 dark:text-slate-100 ${SELF_ROW_CLASS}` : ""
+                                }`}
+                              >
+                                <span>
+                                  <span className="font-mono text-slate-400">{idx + 1}.</span> {a.nama}
+                                  {isSelf && <SelfMark />}
+                                </span>
+                                {a.nilai_rata !== undefined && (
+                                  <span className="font-mono tabular-nums text-slate-400">
+                                    {a.nilai_rata}
+                                  </span>
+                                )}
+                              </li>
+                            );
+                          })}
+                        </ol>
+                      ) : (
+                        <p className="text-xs text-slate-400">Belum ada anggota.</p>
+                      )}
                     </div>
-                    {k.anggota.length ? (
-                      <ol className="space-y-1 text-xs text-slate-700 dark:text-slate-300">
-                        {k.anggota.map((a, idx) => (
-                          <li key={idx} className="flex items-center justify-between gap-2">
-                            <span>
-                              <span className="font-mono text-slate-400">{idx + 1}.</span> {a.nama}
-                            </span>
-                            {a.nilai_rata !== undefined && (
-                              <span className="font-mono tabular-nums text-slate-400">
-                                {a.nilai_rata}
-                              </span>
-                            )}
-                          </li>
-                        ))}
-                      </ol>
-                    ) : (
-                      <p className="text-xs text-slate-400">Belum ada anggota.</p>
-                    )}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </section>
           ))
@@ -274,14 +291,25 @@ export function KelompokView({ onToast, refreshTick }: KelompokViewProps) {
                   {k.nama}
                 </h4>
                 <div className="divide-y divide-slate-200 border-y border-slate-200 dark:divide-slate-800 dark:border-slate-800">
-                  {k.anggota.map((a) => (
-                    <div key={a.nama} className="flex items-center justify-between py-2 text-xs">
-                      <span className="font-medium text-slate-800 dark:text-slate-200">{a.nama}</span>
-                      <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                        Skor rata: {a.rata_peer ?? "-"} · Menilai {a.sudah_nilai}/{a.wajib_nilai}
-                      </span>
-                    </div>
-                  ))}
+                  {k.anggota.map((a) => {
+                    const isSelf = isCurrentUserRecord(currentUser, a);
+                    return (
+                      <div
+                        key={a.nama}
+                        className={`flex items-center justify-between px-2 py-2 text-xs ${
+                          isSelf ? SELF_ROW_CLASS : ""
+                        }`}
+                      >
+                        <span className="font-medium text-slate-800 dark:text-slate-200">
+                          {a.nama}
+                          {isSelf && <SelfMark />}
+                        </span>
+                        <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                          Skor rata: {a.rata_peer ?? "-"} · Menilai {a.sudah_nilai}/{a.wajib_nilai}
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             ))}

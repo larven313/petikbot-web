@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
-import { Plus, Trash2, Search, Upload, Bell, BellOff, UserPlus, Link2, AtSign, RefreshCw } from "lucide-react";
+import { Crosshair, Plus, Trash2, Search, Upload, Bell, BellOff, UserPlus, Link2, AtSign, RefreshCw } from "lucide-react";
 import { apiFetch, formatDateWib } from "../../lib/api";
+import { isCurrentUserRecord, isSelfUsername, scrollToMarkedElement } from "../../lib/identity";
+import { SELF_ROW_CLASS, SelfMark } from "../SelfMark";
 import { CsvImportModal } from "../CsvImportModal";
 import { Modal } from "../Modal";
 import type {
@@ -10,9 +12,11 @@ import type {
   BotUser,
   JadwalJurusan,
   SantriNilaiOption,
+  SessionUser,
 } from "../../types";
 
 interface DirectoryViewProps {
+  currentUser: SessionUser;
   isSuperAdmin: boolean;
   currentUsername: string;
   onToast: (msg: string, type?: "ok" | "err") => void;
@@ -20,6 +24,7 @@ interface DirectoryViewProps {
 }
 
 export function DirectoryView({
+  currentUser,
   isSuperAdmin,
   currentUsername,
   onToast,
@@ -337,27 +342,36 @@ export function DirectoryView({
           </div>
 
           <div className="mt-4 divide-y divide-slate-200 border-t border-slate-200 dark:divide-slate-800 dark:border-slate-800">
-            {admins.map((a) => (
-              <div key={a.username} className="flex items-center justify-between py-2.5 text-xs">
-                <div>
-                  <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
-                    @{a.username}
-                  </span>
-                  <span className="mx-2 text-slate-400">·</span>
-                  <span className="text-slate-600 dark:text-slate-400">{a.levelLabel}</span>
+            {admins.map((a) => {
+              const isSelfAdmin = isSelfUsername(currentUser, a.username);
+              return (
+                <div
+                  key={a.username}
+                  className={`flex items-center justify-between px-2 py-2.5 text-xs ${
+                    isSelfAdmin ? `rounded ${SELF_ROW_CLASS}` : ""
+                  }`}
+                >
+                  <div>
+                    <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
+                      @{a.username}
+                    </span>
+                    {isSelfAdmin && <SelfMark />}
+                    <span className="mx-2 text-slate-400">·</span>
+                    <span className="text-slate-600 dark:text-slate-400">{a.levelLabel}</span>
+                  </div>
+                  {!a.fromConfig && a.username.toLowerCase() !== currentUsername.toLowerCase() && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteAdmin(a.username)}
+                      className="inline-flex items-center gap-1 text-rose-600 hover:text-rose-700 dark:text-rose-400"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span>Hapus</span>
+                    </button>
+                  )}
                 </div>
-                {!a.fromConfig && a.username.toLowerCase() !== currentUsername.toLowerCase() && (
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteAdmin(a.username)}
-                    className="inline-flex items-center gap-1 text-rose-600 hover:text-rose-700 dark:text-rose-400"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    <span>Hapus</span>
-                  </button>
-                )}
-              </div>
-            ))}
+              );
+            })}
           </div>
         </section>
       )}
@@ -471,6 +485,17 @@ export function DirectoryView({
               </button>
             </div>
 
+            {filteredUsers.some((u) => isCurrentUserRecord(currentUser, u)) && (
+              <button
+                type="button"
+                onClick={() => scrollToMarkedElement("directory-self-row")}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100 dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-300 dark:hover:bg-emerald-950 whitespace-nowrap shrink-0"
+              >
+                <Crosshair className="h-3.5 w-3.5" />
+                <span>Ke Data Saya</span>
+              </button>
+            )}
+
             <div className="relative">
               <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
               <input
@@ -501,10 +526,20 @@ export function DirectoryView({
                 const fullName = [u.first_name, u.last_name].filter(Boolean).join(" ");
                 const reminder = u.usernameReminder;
                 const isDismissed = reminder?.enabled === false;
+                const isSelfUser = isCurrentUserRecord(currentUser, u);
                 return (
-                  <tr key={u.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                  <tr
+                    key={u.id}
+                    id={isSelfUser ? "directory-self-row" : undefined}
+                    className={
+                      isSelfUser ? SELF_ROW_CLASS : "hover:bg-slate-50 dark:hover:bg-slate-800/40"
+                    }
+                  >
                     <td className="px-5 py-2.5">
-                      <div className="font-medium text-slate-900 dark:text-slate-100">{fullName}</div>
+                      <div className="font-medium text-slate-900 dark:text-slate-100">
+                        {fullName}
+                        {isSelfUser && <SelfMark />}
+                      </div>
                       <div className="text-slate-500 dark:text-slate-400">
                         {u.city || "-"}
                         {u.no_induk ? ` · NIM ${u.no_induk}` : ""}
@@ -824,6 +859,7 @@ export function DirectoryView({
                 {santriNilaiOptions.map((s) => (
                   <option key={`${s.no_induk}-${s.kelas}-${s.nama}`} value={s.no_induk}>
                     {s.nama} — {s.kelas.toUpperCase()} (NIM {s.no_induk})
+                    {isCurrentUserRecord(currentUser, s) ? " (Anda)" : ""}
                   </option>
                 ))}
               </select>

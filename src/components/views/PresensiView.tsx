@@ -1,15 +1,18 @@
 import { useEffect, useState } from "react";
 import { Lock, UserCheck, Play } from "lucide-react";
 import { apiFetch } from "../../lib/api";
+import { isCurrentUserRecord, isSelfUsername } from "../../lib/identity";
+import { SELF_ROW_CLASS, SelfMark } from "../SelfMark";
 import { Modal } from "../Modal";
-import type { PresensiSesi, SantriOption } from "../../types";
+import type { PresensiSesi, SantriOption, SessionUser } from "../../types";
 
 interface PresensiViewProps {
+  currentUser: SessionUser;
   onToast: (msg: string, type?: "ok" | "err") => void;
   refreshTick: number;
 }
 
-export function PresensiView({ onToast, refreshTick }: PresensiViewProps) {
+export function PresensiView({ currentUser, onToast, refreshTick }: PresensiViewProps) {
   const [today, setToday] = useState("");
   const [detected, setDetected] = useState<{ mapel: string; isLibur: boolean } | null>(null);
   const [list, setList] = useState<PresensiSesi[]>([]);
@@ -208,32 +211,37 @@ export function PresensiView({ onToast, refreshTick }: PresensiViewProps) {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                    {s.rekap.list.map((p) => (
-                      <tr key={p.username}>
-                        <td className="px-5 py-2.5 font-medium text-slate-900 dark:text-slate-100">
-                          {p.nama}
-                        </td>
-                        <td className="px-4 py-2.5 font-mono text-slate-500">
-                          {p.username.startsWith("ptk_") ? p.username : `@${p.username}`}
-                        </td>
-                        <td className="px-4 py-2.5 font-medium">
-                          <span
-                            className={
-                              p.status === "hadir"
-                                ? "text-emerald-700 dark:text-emerald-400"
-                                : p.status === "alpha"
-                                  ? "text-rose-700 dark:text-rose-400"
-                                  : "text-amber-700 dark:text-amber-400"
-                            }
-                          >
-                            {p.status}
-                          </span>
-                        </td>
-                        <td className="px-5 py-2.5 font-mono text-slate-500">
-                          {p.oleh ? `@${p.oleh}` : "Mandiri (Bot)"}
-                        </td>
-                      </tr>
-                    ))}
+                    {s.rekap.list.map((p) => {
+                      const isSelf = isCurrentUserRecord(currentUser, p);
+                      return (
+                        <tr key={p.username} className={isSelf ? SELF_ROW_CLASS : undefined}>
+                          <td className="px-5 py-2.5 font-medium text-slate-900 dark:text-slate-100">
+                            {p.nama}
+                            {isSelf && <SelfMark />}
+                          </td>
+                          <td className="px-4 py-2.5 font-mono text-slate-500">
+                            {p.username.startsWith("ptk_") ? p.username : `@${p.username}`}
+                          </td>
+                          <td className="px-4 py-2.5 font-medium">
+                            <span
+                              className={
+                                p.status === "hadir"
+                                  ? "text-emerald-700 dark:text-emerald-400"
+                                  : p.status === "alpha"
+                                    ? "text-rose-700 dark:text-rose-400"
+                                    : "text-amber-700 dark:text-amber-400"
+                              }
+                            >
+                              {p.status}
+                            </span>
+                          </td>
+                          <td className="px-5 py-2.5 font-mono text-slate-500">
+                            {p.oleh ? `@${p.oleh}` : "Mandiri (Bot)"}
+                            {p.oleh && isSelfUsername(currentUser, p.oleh) && <SelfMark />}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               ) : (
@@ -265,6 +273,7 @@ export function PresensiView({ onToast, refreshTick }: PresensiViewProps) {
                 {santriList.map((s) => (
                   <option key={s.key} value={s.key}>
                     {s.nama} ({s.username ? `@${s.username}` : s.backup_id || s.key})
+                    {isCurrentUserRecord(currentUser, s) ? " (Anda)" : ""}
                   </option>
                 ))}
               </select>

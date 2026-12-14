@@ -1,16 +1,19 @@
 import { useEffect, useState } from "react";
-import { Plus, Minus } from "lucide-react";
+import { Crosshair, Plus, Minus } from "lucide-react";
 import { apiFetch, formatDateWib } from "../../lib/api";
+import { isCurrentUserRecord, isSelfUsername, scrollToMarkedElement } from "../../lib/identity";
+import { SELF_ROW_CLASS, SelfMark } from "../SelfMark";
 import { Modal } from "../Modal";
-import type { PoinSantri, SantriOption } from "../../types";
+import type { PoinSantri, SantriOption, SessionUser } from "../../types";
 
 interface PoinViewProps {
+  currentUser: SessionUser;
   onToast: (msg: string, type?: "ok" | "err") => void;
   refreshTick: number;
   readOnly?: boolean;
 }
 
-export function PoinView({ onToast, refreshTick, readOnly = false }: PoinViewProps) {
+export function PoinView({ currentUser, onToast, refreshTick, readOnly = false }: PoinViewProps) {
   const [leaderboard, setLeaderboard] = useState<PoinSantri[]>([]);
   const [daftarSantri, setDaftarSantri] = useState<SantriOption[]>([]);
   const [selectedUsernames, setSelectedUsernames] = useState<string[]>([]);
@@ -191,10 +194,13 @@ export function PoinView({ onToast, refreshTick, readOnly = false }: PoinViewPro
             {daftarSantri.map((s) => {
               const handle = s.key;
               const checked = selectedUsernames.includes(handle);
+              const isSelf = isCurrentUserRecord(currentUser, s);
               return (
                 <label
                   key={handle}
-                  className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-xs hover:bg-white dark:hover:bg-slate-900"
+                  className={`flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-xs ${
+                    isSelf ? SELF_ROW_CLASS : "hover:bg-white dark:hover:bg-slate-900"
+                  }`}
                 >
                   <input
                     type="checkbox"
@@ -202,7 +208,8 @@ export function PoinView({ onToast, refreshTick, readOnly = false }: PoinViewPro
                     onChange={() => toggleUsername(handle)}
                   />
                   <span className="truncate text-slate-800 dark:text-slate-200">
-                    {s.nama}{" "}
+                    {s.nama}
+                    {isSelf && <SelfMark />}{" "}
                     <span className="font-mono text-slate-400">
                       {s.username ? `@${s.username}` : s.backup_id || handle}
                     </span>
@@ -261,13 +268,25 @@ export function PoinView({ onToast, refreshTick, readOnly = false }: PoinViewPro
         )}
 
         <section className="rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-          <div className="border-b border-slate-200 px-5 py-4 dark:border-slate-800">
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Papan Peringkat Poin
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Klik baris santri untuk melihat rincian riwayat transaksi poin
-            </p>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                Papan Peringkat Poin
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Klik baris santri untuk melihat rincian riwayat transaksi poin
+              </p>
+            </div>
+            {leaderboard.some((s) => isCurrentUserRecord(currentUser, s)) && (
+              <button
+                type="button"
+                onClick={() => scrollToMarkedElement("poin-self-row")}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100 dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-300 dark:hover:bg-emerald-950 whitespace-nowrap shrink-0"
+              >
+                <Crosshair className="h-3.5 w-3.5" />
+                <span>Ke Peringkat Saya</span>
+              </button>
+            )}
           </div>
           <div className="max-h-96 overflow-y-auto">
             <table className="w-full text-left text-xs">
@@ -279,26 +298,35 @@ export function PoinView({ onToast, refreshTick, readOnly = false }: PoinViewPro
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                {leaderboard.map((s, idx) => (
-                  <tr
-                    key={s.username}
-                    onClick={() => setHistorySantri(s)}
-                    className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40"
-                  >
-                    <td className="px-5 py-3 font-mono font-semibold tabular-nums text-slate-500">
-                      #{idx + 1}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="font-medium text-slate-900 dark:text-slate-100">{s.nama}</div>
-                      <div className="font-mono text-slate-500 dark:text-slate-400">
-                        {/^(?:ptk|user)_\d+$/i.test(s.username) ? `${s.username} (cadangan)` : `@${s.username}`}
-                      </div>
-                    </td>
-                    <td className="px-5 py-3 text-right font-mono font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
-                      {s.total_poin}
-                    </td>
-                  </tr>
-                ))}
+                {leaderboard.map((s, idx) => {
+                  const isSelf = isCurrentUserRecord(currentUser, s);
+                  return (
+                    <tr
+                      key={s.username}
+                      id={isSelf ? "poin-self-row" : undefined}
+                      onClick={() => setHistorySantri(s)}
+                      className={`cursor-pointer ${
+                        isSelf ? SELF_ROW_CLASS : "hover:bg-slate-50 dark:hover:bg-slate-800/40"
+                      }`}
+                    >
+                      <td className="px-5 py-3 font-mono font-semibold tabular-nums text-slate-500">
+                        #{idx + 1}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="font-medium text-slate-900 dark:text-slate-100">
+                          {s.nama}
+                          {isSelf && <SelfMark />}
+                        </div>
+                        <div className="font-mono text-slate-500 dark:text-slate-400">
+                          {/^(?:ptk|user)_\d+$/i.test(s.username) ? `${s.username} (cadangan)` : `@${s.username}`}
+                        </div>
+                      </td>
+                      <td className="px-5 py-3 text-right font-mono font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
+                        {s.total_poin}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -314,9 +342,27 @@ export function PoinView({ onToast, refreshTick, readOnly = false }: PoinViewPro
         <div className="max-h-56 overflow-y-auto p-4 font-mono text-xs text-slate-600 dark:text-slate-300">
           {logs.length ? (
             <div className="space-y-1.5">
-              {logs.map((l, i) => (
-                <div key={i}>{l}</div>
-              ))}
+              {logs.map((l, i) => {
+                const lower = l.toLowerCase();
+                const mentionsSelf =
+                  (currentUser.username && lower.includes(`@${currentUser.username.toLowerCase()}`)) ||
+                  (currentUser.displayName &&
+                    currentUser.displayName.length >= 3 &&
+                    lower.includes(currentUser.displayName.toLowerCase()));
+                return (
+                  <div
+                    key={i}
+                    className={
+                      mentionsSelf
+                        ? "rounded px-2 py-0.5 bg-emerald-50/80 text-emerald-900 dark:bg-emerald-950/35 dark:text-emerald-200"
+                        : undefined
+                    }
+                  >
+                    {l}
+                    {mentionsSelf && <SelfMark />}
+                  </div>
+                );
+              })}
             </div>
           ) : (
             <p className="py-4 text-center text-slate-500">Belum ada aktivitas poin.</p>
@@ -326,7 +372,11 @@ export function PoinView({ onToast, refreshTick, readOnly = false }: PoinViewPro
 
       <Modal
         open={Boolean(historySantri)}
-        title={historySantri ? `Riwayat Poin — ${historySantri.nama}` : ""}
+        title={
+          historySantri
+            ? `Riwayat Poin — ${historySantri.nama}${isCurrentUserRecord(currentUser, historySantri) ? " (Anda)" : ""}`
+            : ""
+        }
         onClose={() => setHistorySantri(null)}
       >
         {historySantri && (
@@ -336,6 +386,7 @@ export function PoinView({ onToast, refreshTick, readOnly = false }: PoinViewPro
                 {/^(?:ptk|user)_\d+$/i.test(historySantri.username)
                   ? `${historySantri.username} (cadangan)`
                   : `@${historySantri.username}`}
+                {isCurrentUserRecord(currentUser, historySantri) && <SelfMark />}
               </span>
               <span className="font-mono text-lg font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
                 {historySantri.total_poin} poin
@@ -350,7 +401,8 @@ export function PoinView({ onToast, refreshTick, readOnly = false }: PoinViewPro
                     <div>
                       <div className="font-medium text-slate-900 dark:text-slate-100">{r.alasan}</div>
                       <div className="mt-0.5 text-slate-500 dark:text-slate-400">
-                        Oleh @{r.dari} · {formatDateWib(r.at)}
+                        Oleh @{r.dari}
+                        {isSelfUsername(currentUser, r.dari) && <SelfMark />} · {formatDateWib(r.at)}
                       </div>
                     </div>
                     <div

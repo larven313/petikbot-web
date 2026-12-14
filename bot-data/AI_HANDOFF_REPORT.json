@@ -1,6 +1,6 @@
 {
   "schema": "petik-ai-handoff/v1",
-  "generatedAt": "2026-12-11T03:55:53.564Z",
+  "generatedAt": "2026-12-14T01:45:48.542Z",
   "project": "PeTIK Telegram Bot & Web Admin Dashboard",
   "patternGuideFile": "AI_AGENT_PATTERNS.md",
   "dataDirectory": "bot-data",
@@ -16,13 +16,37 @@
     "sensitiveActionPolicy": "Any state-mutating AI recommendation requires explicit Super Admin approval with Problem, Solution, and Impact fields before execution."
   },
   "stats": {
-    "totalErrors": 0,
-    "openErrors": 0,
+    "totalErrors": 1,
+    "openErrors": 1,
     "resolvedErrors": 0,
     "aiAgentRuns": 0,
     "pendingApprovals": 0
   },
-  "openErrors": [],
+  "openErrors": [
+    {
+      "id": "err_1797212748541_6f2d",
+      "timestamp": 1797212748541,
+      "isoTime": "2026-12-14T01:45:48.541Z",
+      "source": "telegram",
+      "severity": "error",
+      "code": "OTP_DELIVERY_FAILED",
+      "route": "/api/auth/request-otp",
+      "method": "POST",
+      "message": "Gagal kirim OTP ke lawets (chat_id: 200051): Bad Request: chat not found",
+      "context": {
+        "inputIdentifier": "lawets",
+        "canonicalUsername": "lawets",
+        "role": "santri",
+        "chatId": 200051,
+        "isSyntheticPlaceholder": true,
+        "telegramError": "Bad Request: chat not found"
+      },
+      "fingerprint": "2e4bc2f78ec4",
+      "occurrences": 1,
+      "lastSeenAt": 1797212748541,
+      "resolved": false
+    }
+  ],
   "recentlyResolvedErrors": [],
   "pendingApprovals": [],
   "aiAgentRuns": []

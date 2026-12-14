@@ -1,16 +1,19 @@
 import { useEffect, useState } from "react";
 import { Check, X, Plus, Trash2, Power } from "lucide-react";
 import { apiFetch, formatDateWib } from "../../lib/api";
+import { isCurrentUserRecord, isSelfUsername } from "../../lib/identity";
 import { Modal } from "../Modal";
-import type { HadiahItem, KlaimItem } from "../../types";
+import { SELF_ROW_CLASS, SelfMark } from "../SelfMark";
+import type { HadiahItem, KlaimItem, SessionUser } from "../../types";
 
 interface KlaimHadiahViewProps {
+  currentUser: SessionUser;
   isSuperAdmin: boolean;
   onToast: (msg: string, type?: "ok" | "err") => void;
   refreshTick: number;
 }
 
-export function KlaimHadiahView({ isSuperAdmin, onToast, refreshTick }: KlaimHadiahViewProps) {
+export function KlaimHadiahView({ currentUser, isSuperAdmin, onToast, refreshTick }: KlaimHadiahViewProps) {
   const [pending, setPending] = useState<KlaimItem[]>([]);
   const [riwayat, setRiwayat] = useState<KlaimItem[]>([]);
   const [hadiah, setHadiah] = useState<HadiahItem[]>([]);
@@ -127,20 +130,31 @@ export function KlaimHadiahView({ isSuperAdmin, onToast, refreshTick }: KlaimHad
 
           <div className="divide-y divide-slate-200 dark:divide-slate-800">
             {pending.length ? (
-              pending.map((item) => (
-                <div key={item.id} className="flex flex-col justify-between gap-3 px-5 py-4 sm:flex-row sm:items-center">
-                  <div>
-                    <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                      {item.hadiah_nama}
+              pending.map((item) => {
+                const isSelf = isCurrentUserRecord(currentUser, item);
+                return (
+                  <div
+                    key={item.id}
+                    className={`flex flex-col justify-between gap-3 px-5 py-4 sm:flex-row sm:items-center ${
+                      isSelf ? SELF_ROW_CLASS : ""
+                    }`}
+                  >
+                    <div>
+                      <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                        {item.hadiah_nama}
+                      </div>
+                      <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                        <span className={isSelf ? "font-semibold text-emerald-800 dark:text-emerald-300" : undefined}>
+                          {item.nama}
+                        </span>{" "}
+                        (@{item.username})
+                        {isSelf && <SelfMark />} ·{" "}
+                        <span className="font-mono font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
+                          {item.poin} poin
+                        </span>{" "}
+                        · {formatDateWib(item.at)}
+                      </div>
                     </div>
-                    <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                      {item.nama} (@{item.username}) ·{" "}
-                      <span className="font-mono font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
-                        {item.poin} poin
-                      </span>{" "}
-                      · {formatDateWib(item.at)}
-                    </div>
-                  </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
@@ -158,9 +172,10 @@ export function KlaimHadiahView({ isSuperAdmin, onToast, refreshTick }: KlaimHad
                       <X className="h-3.5 w-3.5" />
                       <span>Tolak</span>
                     </button>
+                    </div>
                   </div>
-                </div>
-              ))
+                );
+              })
             ) : (
               <div className="px-5 py-10 text-center text-xs text-slate-500">
                 Tidak ada pengajuan klaim hadiah yang pending.
@@ -247,34 +262,46 @@ export function KlaimHadiahView({ isSuperAdmin, onToast, refreshTick }: KlaimHad
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-              {riwayat.map((r) => (
-                <tr key={r.id}>
-                  <td className="px-5 py-3 font-medium text-slate-900 dark:text-slate-100">
-                    {r.nama} <span className="font-mono text-slate-400">@{r.username}</span>
-                  </td>
-                  <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{r.hadiah_nama}</td>
-                  <td className="px-4 py-3 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300">
-                    {r.poin}
-                  </td>
-                  <td className="px-4 py-3">
-                    <span
-                      className={
-                        r.status === "disetujui"
-                          ? "font-medium text-emerald-700 dark:text-emerald-400"
-                          : r.status === "ditolak"
-                            ? "font-medium text-rose-700 dark:text-rose-400"
-                            : "font-medium text-amber-700 dark:text-amber-400"
-                      }
-                    >
-                      {r.status}
-                    </span>
-                    {r.catatan && <span className="text-slate-500"> · {r.catatan}</span>}
-                  </td>
-                  <td className="px-5 py-3 font-mono text-slate-500 dark:text-slate-400">
-                    {r.diproseOleh ? `@${r.diproseOleh}` : "-"}
-                  </td>
-                </tr>
-              ))}
+              {riwayat.map((r) => {
+                const isSelf = isCurrentUserRecord(currentUser, r);
+                const isSelfAdmin = isSelfUsername(currentUser, r.diproseOleh);
+                return (
+                  <tr key={r.id} className={isSelf ? SELF_ROW_CLASS : undefined}>
+                    <td className="px-5 py-3 font-medium text-slate-900 dark:text-slate-100">
+                      {r.nama} <span className="font-mono text-slate-400">@{r.username}</span>
+                      {isSelf && <SelfMark />}
+                    </td>
+                    <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{r.hadiah_nama}</td>
+                    <td className="px-4 py-3 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300">
+                      {r.poin}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={
+                          r.status === "disetujui"
+                            ? "font-medium text-emerald-700 dark:text-emerald-400"
+                            : r.status === "ditolak"
+                              ? "font-medium text-rose-700 dark:text-rose-400"
+                              : "font-medium text-amber-700 dark:text-amber-400"
+                        }
+                      >
+                        {r.status}
+                      </span>
+                      {r.catatan && <span className="text-slate-500"> · {r.catatan}</span>}
+                    </td>
+                    <td className="px-5 py-3 font-mono text-slate-500 dark:text-slate-400">
+                      {r.diproseOleh ? (
+                        <>
+                          @{r.diproseOleh}
+                          {isSelfAdmin && <SelfMark />}
+                        </>
+                      ) : (
+                        "-"
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

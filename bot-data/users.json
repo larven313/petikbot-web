@@ -49,9 +49,9 @@
     "usernameReminder": {
       "enabled": true,
       "dismissedAt": null,
-      "lastSentAt": 1796959708819,
-      "lastSentDateKey": "2026-12-11",
-      "totalSent": 1
+      "lastSentAt": 1797212594513,
+      "lastSentDateKey": "2026-12-14",
+      "totalSent": 2
     }
   },
   {
@@ -374,5 +374,10 @@
     "backup_id": "ptk_200055",
     "no_induk": null,
     "joinedAt": 1796354907636
+  },
+  {
+    "id": 200099,
+    "first_name": "Lawets",
+    "username": "lawets"
   }
 ]

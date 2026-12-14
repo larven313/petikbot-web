@@ -1,4 +1,4 @@
-import { Component, type ErrorInfo, type ReactNode, useEffect, useState, useCallback } from "react";
+import { Component, type ErrorInfo, type ReactNode, useEffect, useRef, useState, useCallback } from "react";
 import { Menu, RefreshCw } from "lucide-react";
 import { apiFetch } from "./lib/api";
 import type { SessionUser, TabId } from "./types";
@@ -43,12 +43,23 @@ const STAFF_ONLY_TABS = new Set<TabId>([
   "deploy",
 ]);
 
+function isIgnoredClientNoise(message: string, stack?: string): boolean {
+  const combined = `${message}\n${stack || ""}`.toLowerCase();
+  return (
+    combined.includes("websocket closed without opened") ||
+    combined.includes("failed to connect to websocket") ||
+    combined.includes("resizeobserver loop") ||
+    combined.includes("sesi berakhir")
+  );
+}
+
 function reportClientErrorToServer(payload: {
   message: string;
   stack?: string;
   componentStack?: string;
   severity?: "error" | "critical";
 }) {
+  if (isIgnoredClientNoise(payload.message, payload.stack)) return;
   fetch("/api/errors/report-client", {
     method: "POST",
     credentials: "include",
@@ -74,6 +85,7 @@ class UiErrorBoundary extends Component<
   }
 
   componentDidCatch(err: Error, info: ErrorInfo) {
+    if (isIgnoredClientNoise(err.message || "", err.stack)) return;
     reportClientErrorToServer({
       message: err.message || "React render error",
       stack: err.stack,
@@ -129,13 +141,18 @@ export default function App() {
     }
   }, [dark]);
 
+  const isLoggedInRef = useRef(false);
+  isLoggedInRef.current = Boolean(user);
+
   useEffect(() => {
-    if (!user) return;
     const onErr = (ev: ErrorEvent) => {
-      if (!ev.message) return;
+      const msg = ev.message || "";
+      const stack = ev.error instanceof Error ? ev.error.stack : undefined;
+      if (!msg || isIgnoredClientNoise(msg, stack)) return;
+      if (!isLoggedInRef.current) return;
       reportClientErrorToServer({
-        message: ev.message,
-        stack: ev.error instanceof Error ? ev.error.stack : undefined,
+        message: msg,
+        stack,
       });
     };
     const onRej = (ev: PromiseRejectionEvent) => {
@@ -145,10 +162,20 @@ export default function App() {
           : typeof ev.reason === "string"
             ? ev.reason
             : "";
-      if (!msg || msg.includes("Sesi berakhir")) return;
+      const stack = ev.reason instanceof Error ? ev.reason.stack : undefined;
+      if (!msg) return;
+      const lower = msg.toLowerCase();
+      if (
+        lower.includes("websocket closed without opened") ||
+        lower.includes("failed to connect to websocket")
+      ) {
+        ev.preventDefault();
+        return;
+      }
+      if (isIgnoredClientNoise(msg, stack) || !isLoggedInRef.current) return;
       reportClientErrorToServer({
         message: `Unhandled rejection: ${msg}`,
-        stack: ev.reason instanceof Error ? ev.reason.stack : undefined,
+        stack,
       });
     };
     window.addEventListener("error", onErr);
@@ -157,7 +184,7 @@ export default function App() {
       window.removeEventListener("error", onErr);
       window.removeEventListener("unhandledrejection", onRej);
     };
-  }, [user]);
+  }, []);
 
   const addToast = useCallback((message: string, type: "ok" | "err" = "ok") => {
     const id = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -278,35 +305,47 @@ export default function App() {
               />
             )}
             {effectiveTab === "nilai" && (
-              <NilaiView onToast={addToast} refreshTick={refreshTick} readOnly={user.isSantri} />
+              <NilaiView
+                currentUser={user}
+                onToast={addToast}
+                refreshTick={refreshTick}
+                readOnly={user.isSantri}
+              />
             )}
             {effectiveTab === "poin" && (
-              <PoinView onToast={addToast} refreshTick={refreshTick} readOnly={user.isSantri} />
+              <PoinView
+                currentUser={user}
+                onToast={addToast}
+                refreshTick={refreshTick}
+                readOnly={user.isSantri}
+              />
             )}
             {effectiveTab === "klaim" && !user.isSantri && (
               <KlaimHadiahView
+                currentUser={user}
                 isSuperAdmin={user.isSuperAdmin}
                 onToast={addToast}
                 refreshTick={refreshTick}
               />
             )}
             {effectiveTab === "presensi" && !user.isSantri && (
-              <PresensiView onToast={addToast} refreshTick={refreshTick} />
+              <PresensiView currentUser={user} onToast={addToast} refreshTick={refreshTick} />
             )}
             {effectiveTab === "ajar" && !user.isSantri && (
-              <AjarView onToast={addToast} refreshTick={refreshTick} />
+              <AjarView currentUser={user} onToast={addToast} refreshTick={refreshTick} />
             )}
             {effectiveTab === "kelompok" && (
-              <KelompokView onToast={addToast} refreshTick={refreshTick} />
+              <KelompokView currentUser={user} onToast={addToast} refreshTick={refreshTick} />
             )}
             {effectiveTab === "assesmen" && (
-              <AssesmenView onToast={addToast} refreshTick={refreshTick} />
+              <AssesmenView currentUser={user} onToast={addToast} refreshTick={refreshTick} />
             )}
             {effectiveTab === "broadcast" && user.isSuperAdmin && (
-              <BroadcastView onToast={addToast} refreshTick={refreshTick} />
+              <BroadcastView currentUser={user} onToast={addToast} refreshTick={refreshTick} />
             )}
             {effectiveTab === "directory" && !user.isSantri && (
               <DirectoryView
+                currentUser={user}
                 isSuperAdmin={user.isSuperAdmin}
                 currentUsername={user.username}
                 onToast={addToast}

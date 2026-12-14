@@ -1,14 +1,17 @@
 import { useEffect, useState, type ChangeEvent } from "react";
 import { Send, Clock, Trash2, ImagePlus } from "lucide-react";
 import { apiFetch, formatDateWib, stripHtmlTags } from "../../lib/api";
-import type { BotGroup, BotUser, BroadcastQueueItem } from "../../types";
+import { isCurrentUserRecord, isSelfUsername } from "../../lib/identity";
+import { SelfMark } from "../SelfMark";
+import type { BotGroup, BotUser, BroadcastQueueItem, SessionUser } from "../../types";
 
 interface BroadcastViewProps {
+  currentUser: SessionUser;
   onToast: (msg: string, type?: "ok" | "err") => void;
   refreshTick: number;
 }
 
-export function BroadcastView({ onToast, refreshTick }: BroadcastViewProps) {
+export function BroadcastView({ currentUser, onToast, refreshTick }: BroadcastViewProps) {
   const [users, setUsers] = useState<BotUser[]>([]);
   const [groups, setGroups] = useState<BotGroup[]>([]);
   const [queue, setQueue] = useState<BroadcastQueueItem[]>([]);
@@ -188,6 +191,7 @@ export function BroadcastView({ onToast, refreshTick }: BroadcastViewProps) {
               {users.map((u) => (
                 <option key={u.id} value={u.id}>
                   {u.first_name} {u.last_name || ""} {u.username ? `(@${u.username})` : ""}
+                  {isCurrentUserRecord(currentUser, u) ? " (Anda)" : ""}
                 </option>
               ))}
             </select>
@@ -278,6 +282,7 @@ export function BroadcastView({ onToast, refreshTick }: BroadcastViewProps) {
                   </div>
                   <div className="mt-0.5 text-slate-500 dark:text-slate-400">
                     Target: {q.label} · Oleh @{q.createdBy}
+                    {isSelfUsername(currentUser, q.createdBy) && <SelfMark />}
                   </div>
                   <p className="mt-1.5 text-slate-800 dark:text-slate-200">
                     {stripHtmlTags(q.konten.text)}

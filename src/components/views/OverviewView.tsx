@@ -11,6 +11,8 @@ import {
   Trophy,
 } from "lucide-react";
 import { apiFetch, formatDateWib, stripHtmlTags } from "../../lib/api";
+import { isCurrentUserRecord } from "../../lib/identity";
+import { SELF_ROW_CLASS, SelfMark } from "../SelfMark";
 import type { OverviewResponse, SessionUser, TabId } from "../../types";
 
 interface OverviewViewProps {
@@ -487,26 +489,32 @@ export function OverviewView({ user, onToast, refreshTick, onNavigateTab }: Over
                 Peringkat #1 per Mata Kuliah
               </div>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {data.scoreBoard.matkulChampions.map((ch) => (
-                  <button
-                    key={ch.matkul}
-                    type="button"
-                    onClick={() => handleMatkulChange(ch.matkul)}
-                    className="flex items-center justify-between rounded-lg px-2.5 py-1.5 text-left transition-colors hover:bg-slate-100 dark:hover:bg-slate-800/70"
-                  >
-                    <div className="min-w-0 pr-2">
-                      <div className="truncate font-medium text-slate-900 dark:text-slate-100">
-                        {ch.matkul}
+                {data.scoreBoard.matkulChampions.map((ch) => {
+                  const isSelfChamp = isCurrentUserRecord(user, { nama: ch.topSantriNama });
+                  return (
+                    <button
+                      key={ch.matkul}
+                      type="button"
+                      onClick={() => handleMatkulChange(ch.matkul)}
+                      className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-left transition-colors ${
+                        isSelfChamp ? SELF_ROW_CLASS : "hover:bg-slate-100 dark:hover:bg-slate-800/70"
+                      }`}
+                    >
+                      <div className="min-w-0 pr-2">
+                        <div className="truncate font-medium text-slate-900 dark:text-slate-100">
+                          {ch.matkul}
+                        </div>
+                        <div className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                          {ch.topSantriNama}
+                          {isSelfChamp && <SelfMark />} · Avg kelas {ch.classAverage ?? "-"}
+                        </div>
                       </div>
-                      <div className="truncate text-[11px] text-slate-500 dark:text-slate-400">
-                        {ch.topSantriNama} · Avg kelas {ch.classAverage ?? "-"}
+                      <div className="shrink-0 font-mono text-xs font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
+                        {ch.topRataRata ?? "-"} {ch.topHuruf || ""}
                       </div>
-                    </div>
-                    <div className="shrink-0 font-mono text-xs font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
-                      {ch.topRataRata ?? "-"} {ch.topHuruf || ""}
-                    </div>
-                  </button>
-                ))}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -521,6 +529,7 @@ export function OverviewView({ user, onToast, refreshTick, onNavigateTab }: Over
               <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                 Statistik Kekuatan &amp; Area Perbaikan Nilai{" "}
                 {pStats ? `— ${pStats.santri.nama}` : ""}
+                {pStats && isCurrentUserRecord(user, pStats.santri) && <SelfMark />}
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 {user.isSantri
@@ -539,7 +548,7 @@ export function OverviewView({ user, onToast, refreshTick, onNavigateTab }: Over
                 <option value="">-- Pilih Santri untuk Tinjau Statistik --</option>
                 {data.santriDirectory.map((s) => (
                   <option key={s.key} value={s.key}>
-                    {s.nama} ({s.no_induk})
+                    {s.nama} ({s.no_induk}){isCurrentUserRecord(user, s) ? " (Anda)" : ""}
                   </option>
                 ))}
               </select>

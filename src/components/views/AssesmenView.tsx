@@ -1,15 +1,18 @@
 import { useEffect, useState } from "react";
 import { Play, SkipForward, RotateCcw, Plus, Lock, Unlock, Trash2, X } from "lucide-react";
 import { apiFetch } from "../../lib/api";
+import { isCurrentUserRecord } from "../../lib/identity";
+import { SELF_ROW_CLASS, SelfMark } from "../SelfMark";
 import { Modal } from "../Modal";
-import type { AssesmenSesi, BotGroup, SantriOption } from "../../types";
+import type { AssesmenSesi, BotGroup, SantriOption, SessionUser } from "../../types";
 
 interface AssesmenViewProps {
+  currentUser: SessionUser;
   onToast: (msg: string, type?: "ok" | "err") => void;
   refreshTick: number;
 }
 
-export function AssesmenView({ onToast, refreshTick }: AssesmenViewProps) {
+export function AssesmenView({ currentUser, onToast, refreshTick }: AssesmenViewProps) {
   const [sesiList, setSesiList] = useState<AssesmenSesi[]>([]);
   const [groups, setGroups] = useState<BotGroup[]>([]);
   const [kelasList, setKelasList] = useState<string[]>([]);
@@ -341,11 +344,16 @@ export function AssesmenView({ onToast, refreshTick }: AssesmenViewProps) {
                       <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
                         {sorted.map((p) => {
                           const isCurrent = s.antrian.status === "berjalan" && s.antrian.no_sekarang === p.no;
+                          const isSelf = isCurrentUserRecord(currentUser, p);
                           return (
                             <tr
                               key={p.no}
                               className={
-                                isCurrent ? "bg-emerald-50/80 dark:bg-emerald-950/30" : undefined
+                                isCurrent
+                                  ? "bg-emerald-50/80 dark:bg-emerald-950/30"
+                                  : isSelf
+                                    ? SELF_ROW_CLASS
+                                    : undefined
                               }
                             >
                               <td className="px-5 py-2.5 font-mono font-semibold tabular-nums">
@@ -353,6 +361,7 @@ export function AssesmenView({ onToast, refreshTick }: AssesmenViewProps) {
                               </td>
                               <td className="px-4 py-2.5 font-medium text-slate-900 dark:text-slate-100">
                                 {p.nama}
+                                {isSelf && <SelfMark />}
                               </td>
                               <td className="px-4 py-2.5 font-mono text-slate-500">
                                 {p.username ? `@${p.username}` : p.backup_id || "-"}
@@ -436,6 +445,7 @@ export function AssesmenView({ onToast, refreshTick }: AssesmenViewProps) {
                 {daftarSantri.map((s) => (
                   <option key={s.key} value={s.key}>
                     {s.nama} ({s.username ? `@${s.username}` : s.backup_id || s.key})
+                    {isCurrentUserRecord(currentUser, s) ? " (Anda)" : ""}
                   </option>
                 ))}
               </select>
