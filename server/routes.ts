@@ -55,8 +55,6 @@ import {
 import type {
   BobotNilaiMatkul,
   HadiahSkenario,
-  KlaimBukti,
-  KlaimBuktiMedia,
   KlaimItem,
   NilaiSheetColumnMapping,
   NilaiSheetSource,
@@ -71,6 +69,17 @@ import {
   sanitizeKlaimSkenarioInput,
   sendSkenarioPromptToSantri,
 } from "./klaimSkenario";
+import {
+  ALLOWED_KLAIM_EXTENSIONS,
+  KLAIM_UPLOAD_DIR,
+  MAX_KLAIM_UPLOAD_BYTES,
+  approveKlaimById,
+  getSafeBuktiFilePath,
+  notifyAdminsNewKlaim,
+  notifyUsersApprovedKlaim,
+  rejectKlaimById,
+  sanitizeKlaimBuktiInput,
+} from "./klaimService";
 import {
   TOP3_ANNOUNCEMENT_TEMPLATES,
   escapeTelegramHtml,
@@ -2360,189 +2369,6 @@ export function createApiRouter() {
   });
 
   /* ── 3C. KLAIM HADIAH, BUKTI MEDIA & MULTI-USER NOTIFICATIONS ── */
-  const KLAIM_UPLOAD_DIR = path.resolve(process.cwd(), "data", "uploads", "klaim");
-  const MAX_KLAIM_UPLOAD_BYTES = 20 * 1024 * 1024;
-  const ALLOWED_KLAIM_EXTENSIONS: Record<string, { mime: string; kind: "image" | "video" | "file" }> = {
-    ".jpg": { mime: "image/jpeg", kind: "image" },
-    ".jpeg": { mime: "image/jpeg", kind: "image" },
-    ".png": { mime: "image/png", kind: "image" },
-    ".webp": { mime: "image/webp", kind: "image" },
-    ".gif": { mime: "image/gif", kind: "image" },
-    ".mp4": { mime: "video/mp4", kind: "video" },
-    ".mov": { mime: "video/quicktime", kind: "video" },
-    ".webm": { mime: "video/webm", kind: "video" },
-    ".m4v": { mime: "video/x-m4v", kind: "video" },
-    ".pdf": { mime: "application/pdf", kind: "file" },
-    ".txt": { mime: "text/plain; charset=utf-8", kind: "file" },
-    ".csv": { mime: "text/csv; charset=utf-8", kind: "file" },
-    ".doc": { mime: "application/msword", kind: "file" },
-    ".docx": { mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", kind: "file" },
-    ".xls": { mime: "application/vnd.ms-excel", kind: "file" },
-    ".xlsx": { mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", kind: "file" },
-    ".ppt": { mime: "application/vnd.ms-powerpoint", kind: "file" },
-    ".pptx": { mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation", kind: "file" },
-    ".zip": { mime: "application/zip", kind: "file" },
-    ".rar": { mime: "application/vnd.rar", kind: "file" },
-  };
-
-  function getSafeBuktiFilePath(fileName: string): string | null {
-    if (!/^[a-zA-Z0-9._-]+$/.test(fileName)) return null;
-    const ext = path.extname(fileName).toLowerCase();
-    if (!ALLOWED_KLAIM_EXTENSIONS[ext]) return null;
-    const resolved = path.resolve(KLAIM_UPLOAD_DIR, fileName);
-    if (!resolved.startsWith(KLAIM_UPLOAD_DIR + path.sep)) return null;
-    return resolved;
-  }
-
-  function sanitizeKlaimBuktiInput(rawBukti: unknown, updatedBy: string): KlaimBukti | null {
-    if (!rawBukti || typeof rawBukti !== "object") return null;
-    const obj = rawBukti as { teks?: unknown; media?: unknown };
-    const teks = typeof obj.teks === "string" ? obj.teks.trim().slice(0, 2000) : "";
-    const mediaList: KlaimBuktiMedia[] = [];
-    if (Array.isArray(obj.media)) {
-      for (const item of obj.media.slice(0, 8)) {
-        if (!item || typeof item !== "object") continue;
-        const m = item as Record<string, unknown>;
-        const fileName = String(m.fileName || "").trim();
-        const safePath = getSafeBuktiFilePath(fileName);
-        if (!safePath || !fs.existsSync(safePath)) continue;
-        const ext = path.extname(fileName).toLowerCase();
-        const spec = ALLOWED_KLAIM_EXTENSIONS[ext];
-        if (!spec) continue;
-        const stat = fs.statSync(safePath);
-        mediaList.push({
-          id: String(m.id || `bkt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`),
-          kind: spec.kind,
-          fileName,
-          originalName: String(m.originalName || fileName).replace(/[\r\n"/\\]/g, "_").slice(0, 120),
-          mimeType: spec.mime,
-          size: stat.size,
-          url: `/api/klaim/bukti-file/${encodeURIComponent(fileName)}`,
-          uploadedAt: Number(m.uploadedAt) || Date.now(),
-        });
-      }
-    }
-    if (!teks && mediaList.length === 0) return null;
-    return {
-      teks: teks || null,
-      media: mediaList,
-      updatedAt: Date.now(),
-      updatedBy,
-    };
-  }
-
-  function getPrimaryAttachmentForBukti(bukti?: KlaimBukti | null): TelegramAttachmentOption | null {
-    if (!bukti?.media?.length) return null;
-    const first = bukti.media[0];
-    const safePath = getSafeBuktiFilePath(first.fileName);
-    if (!safePath || !fs.existsSync(safePath)) return null;
-    return {
-      kind: first.kind,
-      filePath: safePath,
-      originalName: first.originalName,
-      mimeType: first.mimeType,
-    };
-  }
-
-  async function notifyUsersApprovedKlaim(
-    db: ReturnType<typeof getDb>,
-    klaim: KlaimItem,
-    opts: {
-      sisaPoinClaimant?: number;
-      notifSemuaUser?: boolean;
-      kirimKeGrup?: boolean;
-      grupId?: number | null;
-      isProofUpdate?: boolean;
-    },
-  ): Promise<number> {
-    const claimant = findBotUserByIdentifier(klaim.chat_id || klaim.backup_id || klaim.username);
-    const attachment = getPrimaryAttachmentForBukti(klaim.bukti);
-    const buktiLines: string[] = [];
-    if (klaim.bukti?.teks) {
-      buktiLines.push(`📝 <b>Catatan/Bukti:</b> ${escapeTelegramHtml(klaim.bukti.teks)}`);
-    }
-    if (klaim.bukti?.media?.length) {
-      buktiLines.push(
-        `📎 <b>Lampiran (${klaim.bukti.media.length}):</b> ${klaim.bukti.media
-          .map((m) => escapeTelegramHtml(m.originalName))
-          .join(", ")}`,
-      );
-    }
-    const buktiSection = buktiLines.length ? `\n\n${buktiLines.join("\n")}` : "";
-
-    const skenarioLine = klaim.skenario
-      ? `\n🎯 <b>Metode/Skenario:</b> ${escapeTelegramHtml(formatSkenarioText(klaim.skenario))}`
-      : "";
-
-    let totalNotified = 0;
-
-    if (claimant) {
-      const claimantText = opts.isProofUpdate
-        ? `📎 <b>Bukti Klaim Hadiah Diperbarui</b>\n🎁 <b>Hadiah:</b> ${escapeTelegramHtml(klaim.hadiah_nama)}${skenarioLine}\n👤 <b>Admin:</b> @${escapeTelegramHtml(klaim.diproseOleh || "-")}${buktiSection}`
-        : `✅ <b>Klaim Hadiah Disetujui!</b>\n🎁 ${escapeTelegramHtml(klaim.hadiah_nama)}${skenarioLine}` +
-          (opts.sisaPoinClaimant !== undefined ? `\n💰 Sisa poin: <b>${opts.sisaPoinClaimant}</b>` : "") +
-          `${buktiSection}\n\nHubungi admin untuk informasi pengambilan hadiah.`;
-
-      await dispatchTelegramMessage({
-        chatId: claimant.id,
-        targetLabel: claimant.username ? `@${claimant.username}` : `${klaim.nama} (${ensureFallbackIdentity(claimant)})`,
-        type: "klaim",
-        text: claimantText,
-        attachment,
-        userId: claimant.id,
-      });
-      totalNotified++;
-    }
-
-    if (opts.notifSemuaUser !== false) {
-      const claimantHandle = claimant?.username
-        ? `@${claimant.username}`
-        : klaim.username && !isFallbackHandle(klaim.username)
-          ? `@${klaim.username}`
-          : "";
-      const recipientDisplay = `${escapeTelegramHtml(klaim.nama)}${claimantHandle ? ` (${escapeTelegramHtml(claimantHandle)})` : ""}`;
-      const broadcastUserText = opts.isProofUpdate
-        ? `📎 <b>Update Bukti Klaim Hadiah</b>\n👤 <b>Penerima:</b> ${recipientDisplay}\n🎁 <b>Hadiah:</b> ${escapeTelegramHtml(klaim.hadiah_nama)}${skenarioLine}${buktiSection}`
-        : `🎉 <b>Info Klaim Hadiah</b>\n\nHadiah <b>${escapeTelegramHtml(klaim.hadiah_nama)}</b> telah diklaim dan disetujui untuk <b>${recipientDisplay}</b>! 🏆${skenarioLine}` +
-          `\n📅 Diproses oleh: @${escapeTelegramHtml(klaim.diproseOleh || "-")}${buktiSection}\n\n` +
-          `<i>Terus kumpulkan poin untuk menukarkan hadiah menarik lainnya!</i>`;
-
-      for (const u of db.users) {
-        if (claimant && u.id === claimant.id) continue;
-        if (!u.id || u.id < 1000000) continue;
-        await dispatchTelegramMessage({
-          chatId: u.id,
-          targetLabel: u.username ? `@${u.username}` : `${getUserDisplayName(u)} (${ensureFallbackIdentity(u)})`,
-          type: "klaim",
-          text: broadcastUserText,
-          attachment,
-          userId: u.id,
-          skipErrorLog: true,
-        });
-        totalNotified++;
-      }
-    }
-
-    if (opts.kirimKeGrup && opts.grupId) {
-      const grp = db.groups.find((g) => g.id === Number(opts.grupId));
-      if (grp) {
-        const groupText =
-          `🎉 <b>PENGUMUMAN KLAIM HADIAH</b> 🎉\n\n` +
-          `Hadiah <b>${escapeTelegramHtml(klaim.hadiah_nama)}</b> resmi diklaim oleh <b>${escapeTelegramHtml(klaim.nama)}</b>!${skenarioLine}` +
-          `${buktiSection}`;
-        await dispatchTelegramMessage({
-          chatId: grp.id,
-          targetLabel: grp.title,
-          type: "klaim",
-          text: groupText,
-          attachment,
-        });
-      }
-    }
-
-    return totalNotified;
-  }
-
   router.post("/klaim/upload-bukti", (req: AuthedRequest, res) => {
     const { fileName, dataBase64 } = req.body || {};
     const rawOriginal = String(fileName || "").trim();
@@ -2583,7 +2409,7 @@ export function createApiRouter() {
     fs.writeFileSync(targetPath, buf);
 
     const safeOriginal = path.basename(rawOriginal).replace(/[\r\n"/\\]/g, "_").slice(0, 120) || storedName;
-    const media: KlaimBuktiMedia = {
+    const media = {
       id: `bkt_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`,
       kind: spec.kind,
       fileName: storedName,
@@ -2854,26 +2680,7 @@ export function createApiRouter() {
       });
     }
 
-    const superAdmins = db.admins.filter((a) => a.level === "superadmin");
-    for (const adm of superAdmins) {
-      const admUser = findBotUserByIdentifier(adm.username);
-      if (!admUser || admUser.id < 1000000) continue;
-      await dispatchTelegramMessage({
-        chatId: admUser.id,
-        targetLabel: `@${adm.username}`,
-        type: "klaim",
-        text:
-          `🎁 <b>Pengajuan Klaim Hadiah Baru</b>\n\n` +
-          `👤 <b>Santri:</b> ${escapeTelegramHtml(newKlaim.nama)} (@${escapeTelegramHtml(newKlaim.username)})\n` +
-          `🎁 <b>Hadiah:</b> ${escapeTelegramHtml(hadiah.nama)} (${hadiah.poin} poin)` +
-          (skenarioResult.value
-            ? `\n🎯 <b>Metode/Skenario:</b> ${escapeTelegramHtml(formatSkenarioText(skenarioResult.value))}`
-            : "") +
-          `\n\nBuka Portal Web → Klaim & Hadiah untuk memproses.`,
-        userId: admUser.id,
-        skipErrorLog: true,
-      });
-    }
+    await notifyAdminsNewKlaim(db, newKlaim, hadiah.nama, hadiah.poin);
 
     res.json({ ok: true, klaim: newKlaim });
   });
@@ -2940,68 +2747,23 @@ export function createApiRouter() {
   });
 
   router.post("/klaim/:id/setuju", async (req: AuthedRequest, res) => {
-    const db = getDb();
-    const klaim = db.klaim.find((k) => k.id === req.params.id);
-    if (!klaim) return res.status(404).json({ ok: false, message: "Klaim tidak ditemukan." });
-    if (klaim.status !== "pending") return res.status(400).json({ ok: false, message: "Klaim sudah diproses." });
-
-    const poinEntry = db.poin.find(
-      (p) =>
-        p.username.toLowerCase() === klaim.username.toLowerCase() ||
-        (klaim.backup_id && p.backup_id?.toLowerCase() === klaim.backup_id.toLowerCase()) ||
-        (klaim.chat_id && p.chat_id === klaim.chat_id),
-    );
-    if (!poinEntry || poinEntry.total_poin < klaim.poin) {
-      return res.status(400).json({ ok: false, message: "Poin santri tidak mencukupi." });
-    }
-
-    if (req.body?.skenario !== undefined) {
-      const hadiah = db.hadiah.find((h) => h.id === klaim.hadiah_id);
-      const skResult = sanitizeKlaimSkenarioInput(req.body.skenario, hadiah, req.adminUser!.username, false);
-      if (!skResult.ok) {
-        return res.status(400).json({ ok: false, message: skResult.message });
-      }
-      if (skResult.value) {
-        klaim.skenario = skResult.value;
-      } else if (req.body.skenario === null) {
-        klaim.skenario = null;
-      }
-    }
-
-    const sanitizedBukti = sanitizeKlaimBuktiInput(req.body?.bukti, req.adminUser!.username);
-    const notifSemuaUser = req.body?.notifSemuaUser !== false;
-    const kirimKeGrup = Boolean(req.body?.kirimKeGrup);
-    const grupId = req.body?.grupId ? Number(req.body.grupId) : null;
-
-    poinEntry.total_poin -= klaim.poin;
-    poinEntry.riwayat.push({
-      id: `pt_${Date.now()}`,
-      poin: -klaim.poin,
-      alasan: `Klaim hadiah: ${klaim.hadiah_nama}${klaim.skenario ? ` (${formatSkenarioText(klaim.skenario)})` : ""}`,
-      dari: req.adminUser!.username,
-      at: Date.now(),
+    const result = await approveKlaimById(req.params.id, {
+      approvedBy: req.adminUser!.username,
+      skenario: req.body?.skenario,
+      buktiRaw: req.body?.bukti,
+      notifSemuaUser: req.body?.notifSemuaUser !== false,
+      kirimKeGrup: Boolean(req.body?.kirimKeGrup),
+      grupId: req.body?.grupId ? Number(req.body.grupId) : null,
     });
-    klaim.status = "disetujui";
-    klaim.diproseOleh = req.adminUser!.username;
-    klaim.diproseAt = Date.now();
-    if (sanitizedBukti) {
-      klaim.bukti = sanitizedBukti;
+    if (!result.ok) {
+      return res.status(result.status).json({ ok: false, message: result.message });
     }
-
-    const notifiedUsersCount = await notifyUsersApprovedKlaim(db, klaim, {
-      sisaPoinClaimant: poinEntry.total_poin,
-      notifSemuaUser,
-      kirimKeGrup,
-      grupId,
+    res.json({
+      ok: true,
+      sisaPoin: result.sisaPoin,
+      notifiedUsersCount: result.notifiedUsersCount,
+      klaim: result.klaim,
     });
-    klaim.notifiedUsersCount = notifiedUsersCount;
-    saveDb();
-
-    writeLog(
-      "KLAIM_SETUJU",
-      `@${req.adminUser!.username} menyetujui ${klaim.hadiah_nama} untuk ${klaim.nama} (${notifiedUsersCount} notif user${sanitizedBukti ? ", dengan bukti" : ""})`,
-    );
-    res.json({ ok: true, sisaPoin: poinEntry.total_poin, notifiedUsersCount, klaim });
   });
 
   router.post("/klaim/:id/skenario", (req: AuthedRequest, res) => {
@@ -3072,28 +2834,13 @@ export function createApiRouter() {
   });
 
   router.post("/klaim/:id/tolak", async (req: AuthedRequest, res) => {
-    const db = getDb();
-    const klaim = db.klaim.find((k) => k.id === req.params.id);
-    if (!klaim) return res.status(404).json({ ok: false, message: "Klaim tidak ditemukan." });
-    if (klaim.status !== "pending") return res.status(400).json({ ok: false, message: "Klaim sudah diproses." });
-
-    const catatan = req.body?.catatan ? String(req.body.catatan).trim() : null;
-    klaim.status = "ditolak";
-    klaim.diproseOleh = req.adminUser!.username;
-    klaim.diproseAt = Date.now();
-    klaim.catatan = catatan;
-    saveDb();
-
-    writeLog("KLAIM_TOLAK", `@${req.adminUser!.username} menolak ${klaim.hadiah_nama} (${klaim.username})${catatan ? `: ${catatan}` : ""}`);
-    const user = findBotUserByIdentifier(klaim.chat_id || klaim.backup_id || klaim.username);
-    if (user) {
-      await dispatchTelegramMessage({
-        chatId: user.id,
-        targetLabel: user.username ? `@${user.username}` : `${klaim.nama} (${ensureFallbackIdentity(user)})`,
-        type: "klaim",
-        text: `❌ <b>Klaim Hadiah Ditolak</b>\n🎁 ${klaim.hadiah_nama}${catatan ? `\n📝 Alasan: ${catatan}` : ""}\n\nPoin kamu tidak dikurangi.`,
-        userId: user.id,
-      });
+    const catatan = req.body?.catatan ? String(req.body.catatan).trim() : "";
+    const result = await rejectKlaimById(req.params.id, {
+      rejectedBy: req.adminUser!.username,
+      alasan: catatan,
+    });
+    if (!result.ok) {
+      return res.status(result.status).json({ ok: false, message: result.message });
     }
     res.json({ ok: true });
   });

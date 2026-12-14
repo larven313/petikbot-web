@@ -27,6 +27,16 @@ import {
 import { recordError, registerAdminChatIdResolver } from "./server/errorLogger";
 import { runScheduledSheetSyncs } from "./server/sheetSyncRunner";
 import { handleTelegramKlaimCallback, handleTelegramKlaimTextReply } from "./server/klaimSkenario";
+import {
+  approveKlaimById,
+  downloadTelegramFileToBukti,
+  handleTelegramAdminKlaimCallback,
+  handleTelegramAdminKlaimCommand,
+  handleTelegramAdminProofReply,
+  notifyUsersApprovedKlaim,
+  saveBuktiBuffer,
+} from "./server/klaimService";
+import type { KlaimBukti, KlaimBuktiMedia } from "./server/types";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || process.env.WEB_PORT) || 3000;
@@ -173,7 +183,7 @@ async function startServer() {
     return res.json({ ok: true, user });
   });
 
-  // Telegram Webhook handler for /start and inline keyboard callbacks (uname_dismiss / uname_check)
+  // Telegram Webhook handler for /start, claim approvals (ka:*), scenarios (ks:*/kc:*), and username callbacks
   app.post("/api/telegram/webhook", async (req, res) => {
     const secretHeader = req.headers["x-telegram-bot-api-secret-token"];
     const expectedSecret = (process.env.TELEGRAM_WEBHOOK_SECRET || "").trim();
@@ -183,16 +193,27 @@ async function startServer() {
 
     const update = req.body || {};
     try {
-      if (update.message?.from && typeof update.message.text === "string") {
-        if (update.message.text.startsWith("/start")) {
+      if (update.message?.from) {
+        const msg = update.message;
+        const fromId = Number(msg.from.id);
+        const fromUsername = msg.from.username ? String(msg.from.username) : undefined;
+        const text = typeof msg.text === "string" ? msg.text : "";
+
+        if (text.startsWith("/start")) {
           await registerOrSyncTelegramUser({
-            id: Number(update.message.from.id),
-            first_name: String(update.message.from.first_name || "Santri"),
-            last_name: update.message.from.last_name,
-            username: update.message.from.username,
+            id: fromId,
+            first_name: String(msg.from.first_name || "Santri"),
+            last_name: msg.from.last_name,
+            username: fromUsername,
           });
         } else {
-          await handleTelegramKlaimTextReply(Number(update.message.from.id), update.message.text);
+          const handledProof = await handleTelegramAdminProofReply(fromId, fromUsername, msg);
+          if (!handledProof && text) {
+            const handledAdminCmd = await handleTelegramAdminKlaimCommand(fromId, fromUsername, text);
+            if (!handledAdminCmd) {
+              await handleTelegramKlaimTextReply(fromId, text);
+            }
+          }
         }
       }
 
@@ -202,7 +223,16 @@ async function startServer() {
         const from = cq.from || {};
         const targetId = Number(data.split(":")[1] || from.id);
 
-        if (data.startsWith("ks:") || data.startsWith("kc:")) {
+        if (data.startsWith("ka:")) {
+          const resAdmin = await handleTelegramAdminKlaimCallback(
+            data,
+            Number(from.id),
+            from.username ? String(from.username) : undefined,
+          );
+          if (resAdmin.handled) {
+            await answerTelegramCallbackQuery(cq.id, resAdmin.answerText);
+          }
+        } else if (data.startsWith("ks:") || data.startsWith("kc:")) {
           const resKlaim = await handleTelegramKlaimCallback(data, Number(from.id));
           if (resKlaim.handled) {
             await answerTelegramCallbackQuery(cq.id, resKlaim.answerText);
@@ -242,6 +272,129 @@ async function startServer() {
     }
 
     res.json({ ok: true });
+  });
+
+  // Bridge endpoint for external VPS polling bots (index.js) when approving claims in Telegram
+  app.post("/api/bot/klaim-sync-notif", async (req, res) => {
+    const providedSecret = String(
+      req.headers["x-bot-secret"] || req.headers["x-telegram-bot-api-secret-token"] || "",
+    ).trim();
+    const validSecrets = [process.env.TELEGRAM_WEBHOOK_SECRET, process.env.WEB_SECRET]
+      .map((s) => String(s || "").trim())
+      .filter(Boolean);
+    const remoteIp = String(req.socket?.remoteAddress || "");
+    const isLocalLoopback =
+      !req.headers["x-forwarded-for"] &&
+      (remoteIp === "127.0.0.1" || remoteIp === "::1" || remoteIp === "::ffff:127.0.0.1");
+
+    const authorized = validSecrets.length
+      ? validSecrets.includes(providedSecret) || isLocalLoopback
+      : isLocalLoopback;
+    if (!authorized) {
+      return res.status(403).json({ ok: false, message: "Unauthorized bot bridge request." });
+    }
+
+    const {
+      klaimId,
+      action,
+      approvedBy,
+      notifSemuaUser = true,
+      kirimKeGrup = false,
+      grupId = null,
+      buktiTeks,
+      photoBase64,
+      fileName,
+      telegramFileId,
+    } = req.body || {};
+
+    const cleanId = String(klaimId || "").trim();
+    if (!cleanId) {
+      return res.status(400).json({ ok: false, message: "klaimId wajib diisi." });
+    }
+
+    const actor = String(approvedBy || "bot_admin").replace(/^@/, "").trim() || "bot_admin";
+    const mediaList: KlaimBuktiMedia[] = [];
+
+    if (typeof photoBase64 === "string" && photoBase64.trim()) {
+      const cleaned = photoBase64.replace(/^data:[^;]+;base64,/, "");
+      try {
+        const buf = Buffer.from(cleaned, "base64");
+        const saved = saveBuktiBuffer(String(fileName || `bukti_bot_${Date.now()}.jpg`), buf);
+        if (saved.ok) mediaList.push(saved.media);
+      } catch {
+        // ignore invalid base64
+      }
+    } else if (typeof telegramFileId === "string" && telegramFileId.trim()) {
+      const saved = await downloadTelegramFileToBukti(
+        telegramFileId.trim(),
+        typeof fileName === "string" ? fileName : undefined,
+        ".jpg",
+      );
+      if (saved) mediaList.push(saved);
+    }
+
+    const cleanText = typeof buktiTeks === "string" ? buktiTeks.trim().slice(0, 2000) : "";
+    const buktiObj: KlaimBukti | undefined =
+      cleanText || mediaList.length > 0
+        ? {
+            teks: cleanText || null,
+            media: mediaList,
+            updatedAt: Date.now(),
+            updatedBy: actor,
+          }
+        : undefined;
+
+    const db = getDb();
+    const existing = db.klaim.find((k) => k.id === cleanId);
+    if (!existing) {
+      return res.status(404).json({ ok: false, message: "Klaim tidak ditemukan." });
+    }
+
+    if (action !== "notify_only" && existing.status === "pending") {
+      const result = await approveKlaimById(cleanId, {
+        approvedBy: actor,
+        ...(buktiObj ? { buktiDirect: buktiObj } : {}),
+        notifSemuaUser: notifSemuaUser !== false,
+        kirimKeGrup: Boolean(kirimKeGrup),
+        grupId: grupId ? Number(grupId) : null,
+      });
+      if (!result.ok) {
+        return res.status(result.status).json({ ok: false, message: result.message });
+      }
+      return res.json({
+        ok: true,
+        mode: "approved_and_notified",
+        sisaPoin: result.sisaPoin,
+        notifiedUsersCount: result.notifiedUsersCount,
+        klaim: result.klaim,
+      });
+    }
+
+    if (existing.status !== "disetujui") {
+      return res.status(400).json({ ok: false, message: `Status klaim saat ini "${existing.status}".` });
+    }
+
+    if (buktiObj) {
+      existing.bukti = buktiObj;
+    }
+    const notifiedUsersCount = await notifyUsersApprovedKlaim(db, existing, {
+      notifSemuaUser: notifSemuaUser !== false,
+      kirimKeGrup: Boolean(kirimKeGrup),
+      grupId: grupId ? Number(grupId) : null,
+    });
+    existing.notifiedUsersCount = notifiedUsersCount;
+    saveDb();
+    writeLog(
+      "KLAIM_SETUJU_BOT",
+      `@${actor} sinkron notif klaim ${existing.hadiah_nama} (${existing.nama}) ke ${notifiedUsersCount} pengguna${buktiObj ? " dengan bukti" : ""}`,
+    );
+
+    return res.json({
+      ok: true,
+      mode: "notified_only",
+      notifiedUsersCount,
+      klaim: existing,
+    });
   });
 
   // Protected API routes

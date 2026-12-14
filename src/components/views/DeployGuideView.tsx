@@ -60,16 +60,46 @@ server {
 const BOT_HANDLER_SNIPPET = `// Tambahkan di bot Telegram (node-telegram-bot-api / webhook forwarder)
 // 1) Set webhook Telegram ke endpoint web admin:
 //    https://api.telegram.org/bot<TOKEN>/setWebhook?url=https://petikbot.psjpetik.my.id/api/telegram/webhook
-// 2) Atau jika bot VPS pakai polling, teruskan update /start & callback_query:
+//
+// 2) Atau jika bot VPS pakai polling, teruskan callback & pesan ke port 5050:
 bot.on("callback_query", async (query) => {
   const data = query.data || "";
-  if (data.startsWith("uname_dismiss:") || data.startsWith("uname_check:")) {
+  if (
+    data.startsWith("ka:") ||
+    data.startsWith("ks:") ||
+    data.startsWith("kc:") ||
+    data.startsWith("uname_dismiss:") ||
+    data.startsWith("uname_check:")
+  ) {
     await fetch("http://127.0.0.1:5050/api/telegram/webhook", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ callback_query: query }),
     });
   }
+});
+
+// Teruskan perintah /klaim_pending, /setuju_klaim, /tolak_klaim, atau balasan foto bukti admin:
+bot.on("message", async (msg) => {
+  await fetch("http://127.0.0.1:5050/api/telegram/webhook", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ message: msg }),
+  });
+});
+
+// 3) Atau jika bot VPS Anda sudah punya handler setuju klaim sendiri, cukup panggil 1x setelah disetujui:
+await fetch("http://127.0.0.1:5050/api/bot/klaim-sync-notif", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+    klaimId: klaim.id,
+    action: "notify_only", // pakai "approve" jika ingin web yang memotong poin & menyetujui
+    approvedBy: adminUsername,
+    notifSemuaUser: true,
+    telegramFileId: photoFileId || undefined, // opsional, kosong = kirim teks saja
+    buktiTeks: catatanBukti || undefined,
+  }),
 });`;
 
 const TESTER_SANDBOX_SNIPPET = `// 1. Tambahkan ID Telegram akun uji (mis. Kira Yagami) di .env bot & web:
