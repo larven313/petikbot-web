@@ -374,6 +374,7 @@ export interface SantriOption {
   no_induk: string | null;
   kelas: string | null;
   hasUsername: boolean;
+  total_poin?: number;
 }
 
 export interface HadiahSkenario {

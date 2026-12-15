@@ -93,6 +93,12 @@ import {
   syncSnapshotForMatkulKelas,
 } from "./nilaiCsvImporter";
 import { syncSingleNilaiSheet } from "./sheetSyncRunner";
+import {
+  checkAndNotifyEligibleGiftsForIdentifier,
+  checkAndNotifyEligibleGiftsForSantri,
+  pruneEligibilityHistoryForEntry,
+  runGiftEligibilitySweepForAllSantri,
+} from "./giftEligibility";
 
 const MODE_VALID: NotifMode[] = ["user_dan_grup", "user_saja", "grup_saja", "tidak"];
 
@@ -244,6 +250,19 @@ function escapeCsvCell(val: string | number | null | undefined): string {
   return s;
 }
 
+function inferKelasFromJurusan(jurusan?: string | null): string | null {
+  if (!jurusan) return null;
+  const lower = jurusan.toLowerCase().trim();
+  if (!lower) return null;
+  for (const [k, label] of Object.entries(KELAS_KE_JURUSAN)) {
+    if (lower === label.toLowerCase() || lower === k) return k;
+  }
+  if (lower.includes("web") || lower.includes("ppw")) return "ppw";
+  if (lower.includes("mobile") || lower.includes("ppm")) return "ppm";
+  if (lower.includes("jaringan") || lower.includes("sistem") || lower.includes("psj")) return "psj";
+  return null;
+}
+
 function getDaftarSantriGabungan() {
   const db = getDb();
   const hasil: Array<{
@@ -255,13 +274,33 @@ function getDaftarSantriGabungan() {
     no_induk: string | null;
     kelas: string | null;
     hasUsername: boolean;
+    total_poin: number;
   }> = [];
   const seen = new Set<string>();
+
+  const findTotalPoin = (c: {
+    chat_id?: number | null;
+    no_induk?: string | null;
+    backup_id?: string | null;
+    username?: string | null;
+  }): number => {
+    const cleanU = c.username ? c.username.replace(/^@/, "").toLowerCase() : "";
+    const cleanB = c.backup_id ? c.backup_id.toLowerCase() : "";
+    const found = db.poin.find(
+      (p) =>
+        (c.chat_id && p.chat_id === c.chat_id) ||
+        (c.no_induk && p.no_induk === c.no_induk) ||
+        (cleanB && p.backup_id && p.backup_id.toLowerCase() === cleanB) ||
+        (cleanU && p.username && p.username.toLowerCase() === cleanU),
+    );
+    return found?.total_poin ?? 0;
+  };
 
   for (const m of db.nilai) {
     for (const ko of m.kelas || []) {
       for (const [kelasKey, arr] of Object.entries(ko)) {
         if (!Array.isArray(arr)) continue;
+        const normalizedKelas = kelasKey.trim().toLowerCase() || null;
         for (const s of arr) {
           const linkedUser = findUserForSantri(s);
           const backupId = linkedUser ? ensureFallbackIdentity(linkedUser) : s.backup_id || null;
@@ -270,6 +309,8 @@ function getDaftarSantriGabungan() {
           const dedupeKey = handleKey.toLowerCase();
           if (seen.has(dedupeKey)) continue;
           seen.add(dedupeKey);
+          if (linkedUser?.id) seen.add(`uid:${linkedUser.id}`);
+          if (s.no_induk) seen.add(`ni:${s.no_induk}`);
           hasil.push({
             key: handleKey,
             nama: s.nama,
@@ -277,8 +318,14 @@ function getDaftarSantriGabungan() {
             backup_id: backupId,
             chat_id: linkedUser?.id || s.chat_id || null,
             no_induk: s.no_induk,
-            kelas: kelasKey,
+            kelas: normalizedKelas || inferKelasFromJurusan(linkedUser?.jurusan),
             hasUsername: Boolean(uname),
+            total_poin: findTotalPoin({
+              chat_id: linkedUser?.id || s.chat_id,
+              no_induk: s.no_induk,
+              backup_id: backupId,
+              username: uname,
+            }),
           });
         }
       }
@@ -289,8 +336,12 @@ function getDaftarSantriGabungan() {
     const backupId = ensureFallbackIdentity(u);
     const handleKey = u.username || backupId;
     const dedupeKey = handleKey.toLowerCase();
-    if (seen.has(dedupeKey)) continue;
+    if (seen.has(dedupeKey) || seen.has(`uid:${u.id}`) || (u.no_induk && seen.has(`ni:${u.no_induk}`))) {
+      continue;
+    }
     seen.add(dedupeKey);
+    seen.add(`uid:${u.id}`);
+    if (u.no_induk) seen.add(`ni:${u.no_induk}`);
     hasil.push({
       key: handleKey,
       nama: getUserDisplayName(u),
@@ -298,8 +349,39 @@ function getDaftarSantriGabungan() {
       backup_id: backupId,
       chat_id: u.id,
       no_induk: u.no_induk || null,
-      kelas: null,
+      kelas: inferKelasFromJurusan(u.jurusan),
       hasUsername: Boolean(u.username),
+      total_poin: findTotalPoin({
+        chat_id: u.id,
+        no_induk: u.no_induk,
+        backup_id: backupId,
+        username: u.username,
+      }),
+    });
+  }
+
+  for (const p of db.poin) {
+    const handleKey = p.username || p.backup_id || (p.chat_id ? `ptk_${p.chat_id}` : p.nama);
+    const dedupeKey = handleKey.toLowerCase();
+    if (
+      seen.has(dedupeKey) ||
+      (p.chat_id && seen.has(`uid:${p.chat_id}`)) ||
+      (p.no_induk && seen.has(`ni:${p.no_induk}`))
+    ) {
+      continue;
+    }
+    seen.add(dedupeKey);
+    const linked = findBotUserByIdentifier(p.chat_id || p.backup_id || p.username);
+    hasil.push({
+      key: handleKey,
+      nama: p.nama,
+      username: p.username && !isFallbackHandle(p.username) ? p.username : null,
+      backup_id: p.backup_id || (linked ? ensureFallbackIdentity(linked) : null),
+      chat_id: p.chat_id || linked?.id || null,
+      no_induk: p.no_induk || linked?.no_induk || null,
+      kelas: inferKelasFromJurusan(linked?.jurusan),
+      hasUsername: Boolean(p.username && !isFallbackHandle(p.username)),
+      total_poin: p.total_poin,
     });
   }
 
@@ -2046,6 +2128,7 @@ export function createApiRouter() {
     }
     const reason = String(alasan || "").trim() || "Pemberian poin dari admin";
     let sukses = 0;
+    let eligibleNotifCount = 0;
     const hasil: Array<{ username: string; total: number }> = [];
 
     for (const rawU of usernames) {
@@ -2055,6 +2138,8 @@ export function createApiRouter() {
       sukses++;
       hasil.push({ username: uname, total: r.total });
       await notifPoin(uname, jml, reason, r.total, req.adminUser!.username, modeNotif);
+      const eligRes = await checkAndNotifyEligibleGiftsForSantri(r.entry, { reason: "poin_beri" });
+      if (eligRes.notified) eligibleNotifCount++;
     }
 
     if (sukses === 1) {
@@ -2062,7 +2147,7 @@ export function createApiRouter() {
     } else if (sukses > 1) {
       writeLog("POIN_MASSAL", `@${req.adminUser!.username} → ${sukses} santri (+${jml} poin): ${reason}`);
     }
-    res.json({ ok: true, sukses, totalTarget: usernames.length, hasil });
+    res.json({ ok: true, sukses, totalTarget: usernames.length, hasil, eligibleNotifCount });
   });
 
   router.post("/poin/kurangi", async (req: AuthedRequest, res) => {
@@ -2074,9 +2159,19 @@ export function createApiRouter() {
     }
     const r = kurangiPoinInternal(uname, jml, reason, req.adminUser!.username);
     if (!r.ok) return res.status(400).json({ ok: false, message: r.reason });
+    if (pruneEligibilityHistoryForEntry(getDb(), r.entry)) {
+      saveDb();
+    }
     writeLog("POIN_KURANG", `@${req.adminUser!.username} → @${uname} (-${jml} poin): ${reason}`);
     await notifPoin(uname, -jml, reason, r.total, req.adminUser!.username, req.body?.modeNotif);
     res.json({ ok: true, total: r.total });
+  });
+
+  router.post("/poin/cek-notif-hadiah", async (req: AuthedRequest, res) => {
+    const result = await runGiftEligibilitySweepForAllSantri({
+      triggeredBy: `@${req.adminUser!.username}`,
+    });
+    res.json({ ok: true, ...result });
   });
 
   /* ── 3B. TOP 3 MATKUL REWARD & PER-GROUP ANNOUNCEMENT BROADCAST ── */
@@ -2321,6 +2416,8 @@ export function createApiRouter() {
           });
         }
       }
+
+      await checkAndNotifyEligibleGiftsForSantri(resPoin.entry, { reason: "top3_reward" });
     }
 
     const broadcastRes = await dispatchTelegramMessage({
@@ -2547,7 +2644,8 @@ export function createApiRouter() {
         const usedByGift = db.klaim.filter(
           (k) => k.hadiah_id === h.id && (k.status === "pending" || k.status === "disetujui"),
         );
-        const klaimGlobalCount = usedByGift.length;
+        const approvedGlobalCount = usedByGift.filter((k) => k.status === "disetujui").length;
+        const pendingGlobalCount = usedByGift.filter((k) => k.status === "pending").length;
         const klaimSayaCount = user.isTesterSandbox
           ? 0
           : usedByGift.filter((k) => doesKlaimBelongToUser(k, user, poinEntry)).length;
@@ -2555,13 +2653,14 @@ export function createApiRouter() {
         const maxForMe = h.batas_tipe === "per_santri" ? h.batas : Number.MAX_SAFE_INTEGER;
         const maxGlobal = h.batas_tipe === "global" ? h.batas : (h.batas_global ?? Number.MAX_SAFE_INTEGER);
         const sisaPerSantri = Math.max(0, maxForMe - klaimSayaCount);
-        const sisaGlobal = Math.max(0, maxGlobal - klaimGlobalCount);
+        const sisaGlobal = Math.max(0, maxGlobal - approvedGlobalCount);
         const sisaKuota = Math.min(sisaPerSantri, sisaGlobal);
 
         return {
           ...h,
           klaimSayaCount,
-          klaimGlobalCount,
+          klaimGlobalCount: approvedGlobalCount,
+          pendingGlobalCount,
           sisaKuota: Number.isFinite(sisaKuota) ? sisaKuota : null,
         };
       });
@@ -2614,7 +2713,7 @@ export function createApiRouter() {
     const usedByGift = db.klaim.filter(
       (k) => k.hadiah_id === hadiah.id && (k.status === "pending" || k.status === "disetujui"),
     );
-    const klaimGlobalCount = usedByGift.length;
+    const approvedGlobalCount = usedByGift.filter((k) => k.status === "disetujui").length;
     const klaimSayaCount = usedByGift.filter((k) => doesKlaimBelongToUser(k, user, poinEntry)).length;
 
     if (hadiah.batas_tipe === "per_santri" && klaimSayaCount >= hadiah.batas) {
@@ -2623,13 +2722,13 @@ export function createApiRouter() {
         message: `Anda sudah mencapai batas maksimal klaim untuk "${hadiah.nama}" (${hadiah.batas}x).`,
       });
     }
-    if (hadiah.batas_tipe === "global" && klaimGlobalCount >= hadiah.batas) {
+    if (hadiah.batas_tipe === "global" && approvedGlobalCount >= hadiah.batas) {
       return res.status(400).json({
         ok: false,
         message: `Kuota hadiah "${hadiah.nama}" sudah habis.`,
       });
     }
-    if (hadiah.batas_global && klaimGlobalCount >= hadiah.batas_global) {
+    if (hadiah.batas_global && approvedGlobalCount >= hadiah.batas_global) {
       return res.status(400).json({
         ok: false,
         message: `Kuota global hadiah "${hadiah.nama}" sudah penuh.`,
@@ -2849,7 +2948,7 @@ export function createApiRouter() {
     res.json({ ok: true, items: getDb().hadiah });
   });
 
-  router.post("/hadiah", requireSuperAdmin, (req: AuthedRequest, res) => {
+  router.post("/hadiah", requireSuperAdmin, async (req: AuthedRequest, res) => {
     const { nama, deskripsi, poin, batas_tipe, batas, batas_global, skenario } = req.body || {};
     const numPoin = parseInt(poin, 10);
     const numBatas = parseInt(batas, 10) || 1;
@@ -2875,10 +2974,11 @@ export function createApiRouter() {
       "HADIAH_TAMBAH",
       `@${req.adminUser!.username} menambah hadiah ${item.nama} (${item.poin} poin${cleanSkenario.length ? `, ${cleanSkenario.length} skenario` : ""})`,
     );
-    res.json({ ok: true, hadiah: item });
+    const sweepRes = await runGiftEligibilitySweepForAllSantri({ triggeredBy: `hadiah_baru:${item.id}` });
+    res.json({ ok: true, hadiah: item, eligibleNotifCount: sweepRes.notifiedSantriCount });
   });
 
-  router.put("/hadiah/:id", requireSuperAdmin, (req: AuthedRequest, res) => {
+  router.put("/hadiah/:id", requireSuperAdmin, async (req: AuthedRequest, res) => {
     const db = getDb();
     const item = db.hadiah.find((h) => h.id === req.params.id);
     if (!item) return res.status(404).json({ ok: false, message: "Hadiah tidak ditemukan." });
@@ -2919,17 +3019,27 @@ export function createApiRouter() {
 
     saveDb();
     writeLog("HADIAH_EDIT", `@${req.adminUser!.username} memperbarui hadiah ${item.nama}`);
-    res.json({ ok: true, hadiah: item });
+    let eligibleNotifCount = 0;
+    if (item.aktif) {
+      const sweepRes = await runGiftEligibilitySweepForAllSantri({ triggeredBy: `hadiah_edit:${item.id}` });
+      eligibleNotifCount = sweepRes.notifiedSantriCount;
+    }
+    res.json({ ok: true, hadiah: item, eligibleNotifCount });
   });
 
-  router.post("/hadiah/:id/toggle", requireSuperAdmin, (req: AuthedRequest, res) => {
+  router.post("/hadiah/:id/toggle", requireSuperAdmin, async (req: AuthedRequest, res) => {
     const db = getDb();
     const item = db.hadiah.find((h) => h.id === req.params.id);
     if (!item) return res.status(404).json({ ok: false, message: "Hadiah tidak ditemukan." });
     item.aktif = !item.aktif;
     saveDb();
     writeLog("HADIAH_TOGGLE", `@${req.adminUser!.username} ${item.aktif ? "mengaktifkan" : "menonaktifkan"} ${item.nama}`);
-    res.json({ ok: true, hadiah: item });
+    let eligibleNotifCount = 0;
+    if (item.aktif) {
+      const sweepRes = await runGiftEligibilitySweepForAllSantri({ triggeredBy: `hadiah_aktif:${item.id}` });
+      eligibleNotifCount = sweepRes.notifiedSantriCount;
+    }
+    res.json({ ok: true, hadiah: item, eligibleNotifCount });
   });
 
   router.delete("/hadiah/:id", requireSuperAdmin, (req: AuthedRequest, res) => {
@@ -3125,6 +3235,7 @@ export function createApiRouter() {
         text: `🎉 <b>Permintaan Mengajar Disetujui!</b>\n🆔 <code>${item.id}</code>\n📖 ${item.matkul}\n💎 <b>+${jumlah} poin</b> (Total: ${r.total})${catatan ? `\n💬 ${catatan}` : ""}`,
       });
     }
+    await checkAndNotifyEligibleGiftsForSantri(r.entry, { reason: "ajar_setuju" });
     res.json({ ok: true, total: r.total });
   });
 

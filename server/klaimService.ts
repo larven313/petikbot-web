@@ -358,8 +358,27 @@ export async function approveKlaimById(
     return { ok: false, status: 400, message: "Poin santri tidak mencukupi." };
   }
 
+  const hadiah = db.hadiah.find((h) => h.id === klaim.hadiah_id);
+  if (hadiah) {
+    const maxGlobal =
+      hadiah.batas_tipe === "global"
+        ? hadiah.batas
+        : (hadiah.batas_global ?? Number.MAX_SAFE_INTEGER);
+    if (Number.isFinite(maxGlobal)) {
+      const approvedGlobalCount = db.klaim.filter(
+        (k) => k.hadiah_id === hadiah.id && k.status === "disetujui",
+      ).length;
+      if (approvedGlobalCount >= maxGlobal) {
+        return {
+          ok: false,
+          status: 400,
+          message: `Kuota global hadiah "${hadiah.nama}" sudah terpenuhi (${approvedGlobalCount}/${maxGlobal}).`,
+        };
+      }
+    }
+  }
+
   if (opts.skenario !== undefined) {
-    const hadiah = db.hadiah.find((h) => h.id === klaim.hadiah_id);
     const skResult = sanitizeKlaimSkenarioInput(opts.skenario, hadiah, opts.approvedBy, false);
     if (!skResult.ok) {
       return { ok: false, status: 400, message: skResult.message };
@@ -389,6 +408,27 @@ export async function approveKlaimById(
   klaim.diproseAt = Date.now();
   if (sanitizedBukti) {
     klaim.bukti = sanitizedBukti;
+  }
+
+  if (db.settings?.eligibleGiftNotifMap) {
+    const hadiahMap = new Map(db.hadiah.map((h) => [h.id, h]));
+    const keysToCheck = [
+      poinEntry.no_induk ? `ni_${poinEntry.no_induk.trim().toLowerCase()}` : null,
+      poinEntry.chat_id ? `uid_${poinEntry.chat_id}` : null,
+      poinEntry.username ? `un_${poinEntry.username.replace(/^@/, "").trim().toLowerCase()}` : null,
+    ].filter((x): x is string => Boolean(x));
+
+    for (const key of keysToCheck) {
+      const existingList = db.settings.eligibleGiftNotifMap[key];
+      if (!Array.isArray(existingList)) continue;
+      const filtered = existingList.filter((hid) => {
+        if (hid === klaim.hadiah_id) return false;
+        const hObj = hadiahMap.get(hid);
+        return Boolean(hObj && hObj.aktif && poinEntry.total_poin >= hObj.poin);
+      });
+      if (filtered.length === 0) delete db.settings.eligibleGiftNotifMap[key];
+      else db.settings.eligibleGiftNotifMap[key] = filtered;
+    }
   }
 
   const notifSemuaUser = opts.notifSemuaUser !== false;

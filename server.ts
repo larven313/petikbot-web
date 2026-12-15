@@ -36,6 +36,12 @@ import {
   notifyUsersApprovedKlaim,
   saveBuktiBuffer,
 } from "./server/klaimService";
+import {
+  checkAndNotifyEligibleGiftsForIdentifier,
+  handleTelegramSantriGiftCallback,
+  handleTelegramSantriGiftCommand,
+  runGiftEligibilitySweepForAllSantri,
+} from "./server/giftEligibility";
 import type { KlaimBukti, KlaimBuktiMedia } from "./server/types";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -200,18 +206,28 @@ async function startServer() {
         const text = typeof msg.text === "string" ? msg.text : "";
 
         if (text.startsWith("/start")) {
+          const hadRealChatBefore = getDb().users.some((u) => u.id === fromId);
           await registerOrSyncTelegramUser({
             id: fromId,
             first_name: String(msg.from.first_name || "Santri"),
             last_name: msg.from.last_name,
             username: fromUsername,
           });
+          if (!hadRealChatBefore) {
+            await checkAndNotifyEligibleGiftsForIdentifier(fromId, {
+              force: true,
+              reason: "telegram_start_upgrade",
+            });
+          }
         } else {
           const handledProof = await handleTelegramAdminProofReply(fromId, fromUsername, msg);
           if (!handledProof && text) {
-            const handledAdminCmd = await handleTelegramAdminKlaimCommand(fromId, fromUsername, text);
-            if (!handledAdminCmd) {
-              await handleTelegramKlaimTextReply(fromId, text);
+            const handledSantriGift = await handleTelegramSantriGiftCommand(fromId, fromUsername, text);
+            if (!handledSantriGift) {
+              const handledAdminCmd = await handleTelegramAdminKlaimCommand(fromId, fromUsername, text);
+              if (!handledAdminCmd) {
+                await handleTelegramKlaimTextReply(fromId, text);
+              }
             }
           }
         }
@@ -231,6 +247,15 @@ async function startServer() {
           );
           if (resAdmin.handled) {
             await answerTelegramCallbackQuery(cq.id, resAdmin.answerText);
+          }
+        } else if (data.startsWith("klm:") || data === "hl:list") {
+          const resGift = await handleTelegramSantriGiftCallback(
+            data,
+            Number(from.id),
+            from.username ? String(from.username) : undefined,
+          );
+          if (resGift.handled) {
+            await answerTelegramCallbackQuery(cq.id, resGift.answerText);
           }
         } else if (data.startsWith("ks:") || data.startsWith("kc:")) {
           const resKlaim = await handleTelegramKlaimCallback(data, Number(from.id));
@@ -467,6 +492,14 @@ async function startServer() {
   setInterval(() => {
     checkDailyReminders().catch((err) => console.error("Daily reminder check failed:", err));
   }, 60000);
+
+  // One-time initial gift eligibility sweep for santri who already qualify
+  setTimeout(() => {
+    runGiftEligibilitySweepForAllSantri({
+      onlyInitialOnce: true,
+      triggeredBy: "initial_boot_sweep",
+    }).catch((err) => console.error("Initial gift eligibility sweep failed:", err));
+  }, 2500);
 
   // Background live Google Sheets auto-sync scheduler (checks every 60s)
   setInterval(() => {

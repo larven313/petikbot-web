@@ -54,8 +54,12 @@ export async function dispatchTelegramMessage(opts: DispatchOptions): Promise<{ 
   let errorMsg: string | undefined;
 
   const hasValidAttachment = Boolean(opts.attachment && opts.attachment.filePath && fs.existsSync(opts.attachment.filePath));
+  const numericChatId = Number(opts.chatId);
+  const isSyntheticPlaceholder = Number.isFinite(numericChatId) && numericChatId > 0 && numericChatId < 1000000;
 
-  if (isLiveTelegramConfigured()) {
+  if (isSyntheticPlaceholder) {
+    errorMsg = "Akun belum terhubung ke chat Telegram (menunggu /start di bot).";
+  } else if (isLiveTelegramConfigured()) {
     try {
       if (hasValidAttachment && opts.attachment) {
         const att = opts.attachment;
@@ -141,8 +145,6 @@ export async function dispatchTelegramMessage(opts: DispatchOptions): Promise<{ 
     }
   }
 
-  const numericChatId = Number(opts.chatId);
-  const isSyntheticPlaceholder = Number.isFinite(numericChatId) && numericChatId > 0 && numericChatId < 1000000;
   if (errorMsg && !isSyntheticPlaceholder && !opts.skipErrorLog) {
     recordError({
       source: "telegram",

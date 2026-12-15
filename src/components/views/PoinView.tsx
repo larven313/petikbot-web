@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { ArrowUpRight, Crosshair, Gift, Plus, Minus, Trophy } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowUpRight, Crosshair, Gift, Minus, Plus, Search, Trophy, X } from "lucide-react";
 import { apiFetch, formatDateWib } from "../../lib/api";
 import { isCurrentUserRecord, isSelfUsername, scrollToMarkedElement } from "../../lib/identity";
 import { SELF_ROW_CLASS, SelfMark } from "../SelfMark";
@@ -15,10 +15,14 @@ interface PoinViewProps {
   onNavigateTab?: (tab: TabId) => void;
 }
 
+const KNOWN_KELAS_ORDER = ["ppw", "ppm", "psj"];
+
 export function PoinView({ currentUser, onToast, refreshTick, readOnly = false, onNavigateTab }: PoinViewProps) {
   const [leaderboard, setLeaderboard] = useState<PoinSantri[]>([]);
   const [daftarSantri, setDaftarSantri] = useState<SantriOption[]>([]);
   const [selectedUsernames, setSelectedUsernames] = useState<string[]>([]);
+  const [filterKelas, setFilterKelas] = useState<string>("all");
+  const [searchSantri, setSearchSantri] = useState<string>("");
   const [notifMode, setNotifMode] = useState("user_dan_grup");
   const [notifModes, setNotifModes] = useState<string[]>([]);
   const [jumlah, setJumlah] = useState("10");
@@ -55,18 +59,77 @@ export function PoinView({ currentUser, onToast, refreshTick, readOnly = false, 
     loadData();
   }, [refreshTick]);
 
-  function selectGroup(target: "ppw" | "ppm" | "all" | "none") {
-    if (target === "none") {
-      setSelectedUsernames([]);
-      return;
+  const kelasOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    let hasTanpaKelas = false;
+    let tanpaKelasCount = 0;
+
+    for (const s of daftarSantri) {
+      const k = (s.kelas || "").trim().toLowerCase();
+      if (!k) {
+        hasTanpaKelas = true;
+        tanpaKelasCount++;
+      } else {
+        counts.set(k, (counts.get(k) || 0) + 1);
+      }
     }
-    if (target === "all") {
-      setSelectedUsernames(daftarSantri.map((s) => s.key).filter(Boolean));
-      return;
+
+    const keys = [...counts.keys()].sort((a, b) => {
+      const ia = KNOWN_KELAS_ORDER.indexOf(a);
+      const ib = KNOWN_KELAS_ORDER.indexOf(b);
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      if (ia !== -1) return -1;
+      if (ib !== -1) return 1;
+      return a.localeCompare(b);
+    });
+
+    const opts = keys.map((k) => ({
+      value: k,
+      label: `Kelas ${k.toUpperCase()} (${counts.get(k) || 0})`,
+    }));
+
+    if (hasTanpaKelas) {
+      opts.push({ value: "none", label: `Tanpa Kelas (${tanpaKelasCount})` });
     }
-    setSelectedUsernames(
-      daftarSantri.filter((s) => s.kelas === target && s.key).map((s) => s.key),
-    );
+    return opts;
+  }, [daftarSantri]);
+
+  const filteredSantri = useMemo(() => {
+    const q = searchSantri.trim().toLowerCase().replace(/^@/, "");
+    return daftarSantri.filter((s) => {
+      const k = (s.kelas || "").trim().toLowerCase();
+      if (filterKelas === "none") {
+        if (k) return false;
+      } else if (filterKelas !== "all") {
+        if (k !== filterKelas) return false;
+      }
+
+      if (!q) return true;
+      const haystack = [
+        s.nama,
+        s.username || "",
+        s.backup_id || "",
+        s.no_induk || "",
+        s.key,
+      ]
+        .join(" ")
+        .toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [daftarSantri, filterKelas, searchSantri]);
+
+  function selectVisibleSantri() {
+    const visibleKeys = filteredSantri.map((s) => s.key).filter(Boolean);
+    setSelectedUsernames((prev) => [...new Set([...prev, ...visibleKeys])]);
+  }
+
+  function unselectVisibleSantri() {
+    const visibleSet = new Set(filteredSantri.map((s) => s.key));
+    setSelectedUsernames((prev) => prev.filter((k) => !visibleSet.has(k)));
+  }
+
+  function resetAllSelection() {
+    setSelectedUsernames([]);
   }
 
   function toggleUsername(uname: string) {
@@ -90,16 +153,23 @@ export function PoinView({ currentUser, onToast, refreshTick, readOnly = false, 
 
   async function handleTambahPoin() {
     try {
-      const res = await apiFetch<{ ok: boolean; sukses: number }>("/api/poin/beri", {
-        method: "POST",
-        body: JSON.stringify({
-          usernames: selectedUsernames,
-          jumlah,
-          alasan,
-          modeNotif: notifMode,
-        }),
-      });
-      onToast(`+${jumlah} poin dikirim ke ${res.sukses} santri.`);
+      const res = await apiFetch<{ ok: boolean; sukses: number; eligibleNotifCount?: number }>(
+        "/api/poin/beri",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            usernames: selectedUsernames,
+            jumlah,
+            alasan,
+            modeNotif: notifMode,
+          }),
+        },
+      );
+      const giftMsg =
+        res.eligibleNotifCount && res.eligibleNotifCount > 0
+          ? ` · ${res.eligibleNotifCount} santri dikabari poin cukup klaim hadiah`
+          : "";
+      onToast(`+${jumlah} poin dikirim ke ${res.sukses} santri${giftMsg}.`);
       setAlasan("");
       loadData();
     } catch (err) {
@@ -139,6 +209,9 @@ export function PoinView({ currentUser, onToast, refreshTick, readOnly = false, 
     );
   }
 
+  const hasActiveFilter = filterKelas !== "all" || searchSantri.trim().length > 0;
+  const visibleSelectedCount = filteredSantri.filter((s) => selectedUsernames.includes(s.key)).length;
+
   return (
     <div className="space-y-6">
       <div className={`grid grid-cols-1 gap-6 ${readOnly ? "" : "lg:grid-cols-2"}`}>
@@ -172,64 +245,135 @@ export function PoinView({ currentUser, onToast, refreshTick, readOnly = false, 
             </div>
           </div>
 
-          <div className="mb-3 flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => selectGroup("ppw")}
-              className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 whitespace-nowrap shrink-0"
+          {/* Filter kelas + Pencarian nama / username */}
+          <div className="mb-2.5 grid grid-cols-1 gap-2 sm:grid-cols-5">
+            <div className="relative sm:col-span-3">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={searchSantri}
+                onChange={(e) => setSearchSantri(e.target.value)}
+                placeholder="Cari nama atau @username santri..."
+                aria-label="Cari nama atau username santri"
+                className="w-full rounded-lg border border-slate-300 bg-white py-1.5 pl-8 pr-7 text-xs text-slate-800 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+              />
+              {searchSantri && (
+                <button
+                  type="button"
+                  onClick={() => setSearchSantri("")}
+                  aria-label="Hapus pencarian"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+            <select
+              value={filterKelas}
+              onChange={(e) => setFilterKelas(e.target.value)}
+              aria-label="Filter kelas santri"
+              className="sm:col-span-2 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 focus:border-emerald-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
             >
-              Pilih PPW
-            </button>
-            <button
-              type="button"
-              onClick={() => selectGroup("ppm")}
-              className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 whitespace-nowrap shrink-0"
-            >
-              Pilih PPM
-            </button>
-            <button
-              type="button"
-              onClick={() => selectGroup("all")}
-              className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 whitespace-nowrap shrink-0"
-            >
-              Semua
-            </button>
-            <button
-              type="button"
-              onClick={() => selectGroup("none")}
-              className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 whitespace-nowrap shrink-0"
-            >
-              Reset ({selectedUsernames.length})
-            </button>
+              <option value="all">Semua Kelas ({daftarSantri.length})</option>
+              {kelasOptions.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
           </div>
 
-          <div className="mb-4 grid max-h-52 grid-cols-1 gap-1 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50 p-2 sm:grid-cols-2 dark:border-slate-800 dark:bg-slate-950">
-            {daftarSantri.map((s) => {
-              const handle = s.key;
-              const checked = selectedUsernames.includes(handle);
-              const isSelf = isCurrentUserRecord(currentUser, s);
-              return (
-                <label
-                  key={handle}
-                  className={`flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-xs ${
-                    isSelf ? SELF_ROW_CLASS : "hover:bg-white dark:hover:bg-slate-900"
-                  }`}
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={selectVisibleSantri}
+                disabled={filteredSantri.length === 0}
+                className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 whitespace-nowrap shrink-0"
+              >
+                {hasActiveFilter ? `Pilih Hasil (${filteredSantri.length})` : `Pilih Semua (${filteredSantri.length})`}
+              </button>
+              {visibleSelectedCount > 0 && hasActiveFilter && (
+                <button
+                  type="button"
+                  onClick={unselectVisibleSantri}
+                  className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 whitespace-nowrap shrink-0"
                 >
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => toggleUsername(handle)}
-                  />
-                  <span className="truncate text-slate-800 dark:text-slate-200">
-                    {s.nama}
-                    {isSelf && <SelfMark />}{" "}
-                    <span className="font-mono text-slate-400">
-                      {s.username ? `@${s.username}` : s.backup_id || handle}
-                    </span>
-                  </span>
-                </label>
-              );
-            })}
+                  Lepas Hasil ({visibleSelectedCount})
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={resetAllSelection}
+                disabled={selectedUsernames.length === 0}
+                className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 whitespace-nowrap shrink-0"
+              >
+                Reset Pilihan ({selectedUsernames.length})
+              </button>
+            </div>
+            <span className="font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+              Tampil {filteredSantri.length}/{daftarSantri.length}
+            </span>
+          </div>
+
+          <div className="mb-4 max-h-56 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50 p-2 dark:border-slate-800 dark:bg-slate-950">
+            {filteredSantri.length > 0 ? (
+              <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+                {filteredSantri.map((s) => {
+                  const handle = s.key;
+                  const checked = selectedUsernames.includes(handle);
+                  const isSelf = isCurrentUserRecord(currentUser, s);
+                  return (
+                    <label
+                      key={handle}
+                      className={`flex cursor-pointer items-center justify-between gap-2 rounded px-2 py-1.5 text-xs ${
+                        checked
+                          ? "bg-emerald-50/70 ring-1 ring-emerald-200 dark:bg-emerald-950/40 dark:ring-emerald-900"
+                          : isSelf
+                            ? SELF_ROW_CLASS
+                            : "hover:bg-white dark:hover:bg-slate-900"
+                      }`}
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleUsername(handle)}
+                          className="shrink-0"
+                        />
+                        <span className="min-w-0 truncate text-slate-800 dark:text-slate-200">
+                          {s.nama}
+                          {isSelf && <SelfMark />}{" "}
+                          <span className="font-mono text-slate-400">
+                            {s.username ? `@${s.username}` : s.backup_id || handle}
+                          </span>
+                        </span>
+                      </span>
+                      <span className="shrink-0 font-mono text-[11px] tabular-nums text-slate-400">
+                        {s.kelas ? `${s.kelas.toUpperCase()} · ` : ""}
+                        {s.total_poin ?? 0}pt
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="flex flex-col items-center justify-center gap-1.5 py-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                <span>Tidak ada santri yang cocok dengan filter atau pencarian saat ini.</span>
+                {hasActiveFilter && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFilterKelas("all");
+                      setSearchSantri("");
+                    }}
+                    className="font-medium text-emerald-700 hover:underline dark:text-emerald-400"
+                  >
+                    Tampilkan semua santri
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">

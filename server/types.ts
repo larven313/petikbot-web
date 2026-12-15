@@ -414,6 +414,8 @@ export interface TelegramOutboxMessage {
 
 export interface BotSettings {
   dailyUsernameReminderEnabled: boolean;
+  eligibleGiftNotifMap?: Record<string, string[]>;
+  initialGiftEligibilitySweepDoneAt?: number | null;
 }
 
 export interface BotDatabase {
